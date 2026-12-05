@@ -15,7 +15,7 @@ const { chromium } = require('playwright-core');
     await page.selectOption('#provider', { label: prov });
     await page.click('#go');
     try {
-      await page.waitForSelector('#out .hero', { timeout: 150000 });
+      await page.waitForSelector('#out .hero', { timeout: 240000 });
       console.log(`\n=== ${from} → ${to} (${prov}) ===`);
       console.log('STATUS:', await txt('#status'));
       console.log('VERBINDUNGEN:', (await txt('#journeys')).slice(0, 400));

@@ -138,18 +138,22 @@
   }
 
   // ---------- OpenStreetMap: Orte und Tunnel entlang der Strecke ----------
+  // Server, die gerade antworten, nach vorne; hängende oder überlastete nach hinten
+  const ovScore = Object.fromEntries(OVERPASS.map((u, i) => [u, -i * 0.1]));
   async function overpass(query, offset = 0) {
     let lastErr;
-    // bis zu 3 Runden über alle Server, mit Pause – Overpass ist oft kurz überlastet
     for (let round = 0; round < 3; round++) {
-      for (let k = 0; k < OVERPASS.length; k++) {
-        const url = OVERPASS[(k + offset) % OVERPASS.length];
-        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
+      const order = OVERPASS.slice().sort((a, b) => ovScore[b] - ovScore[a]);
+      if (offset && round === 0) order.push(order.shift()); // zweite Abfrage parallel an einen anderen Server
+      for (const url of order) {
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 30000);
         try {
           const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
           if (!r.ok) throw new Error('Overpass ' + r.status);
-          return await r.json();
-        } catch (e) { lastErr = e; } finally { clearTimeout(to); }
+          const j = await r.json();
+          ovScore[url] += 1;
+          return j;
+        } catch (e) { lastErr = e; ovScore[url] -= 2; } finally { clearTimeout(to); }
       }
       await new Promise((res) => setTimeout(res, 2000 * (round + 1)));
     }
@@ -171,7 +175,7 @@
       while (queue.length) {
         const c = queue.shift();
         const ll = c.map((p) => p.join(',')).join(',');
-        const q = `[out:json][timeout:80];
+        const q = `[out:json][timeout:25];
 way[railway~"^(rail|light_rail|subway|narrow_gauge)$"][tunnel~"^(yes|building_passage|culvert)$"](around:40,${ll});out tags geom;
 node[place~"^(city|town)$"](around:15000,${ll});out body;
 node[place~"^(village|suburb)$"](around:3500,${ll});out body;`;
