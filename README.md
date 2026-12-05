@@ -67,6 +67,22 @@ Die KI läuft per [Transformers.js](https://huggingface.co/docs/transformers.js)
 
 Dateien: `bildsuche/index.html`, `app.js` (Ablauf, Quellen zusammenführen, Claude), `sources.js` (Wikimedia, Openverse), `reddit.js` (Reddit-Daten auswerten), `local-ai.js` (Übersetzer und SigLIP im Browser), `vendor/anthropic-sdk.js` (Anthropic-SDK 1.3.0, für den Browser gebündelt). Transformers.js 4.3.1 wird bei Bedarf von cdn.jsdelivr.net geladen.
 
+## Netz im Zug
+
+**Öffnen:** https://froetom-crypto.github.io/Claude-Test/netz/
+
+Eigene Seite im Ordner `netz/`: Du gibst **Start, Ziel, Abfahrtszeit und deinen Mobilfunkanbieter** ein (Telekom, Vodafone, O2, 1&1 oder Marken wie congstar, Aldi Talk, otelo). Die Seite zeigt dann für jeden Abschnitt der Fahrt, **wann** du **wo** bist und **wie gut** dein Netz dort ist.
+
+* **Ergebnis:** Punktzahl 0–100, Anteil der Fahrt mit gutem Netz, längstes Funkloch mit Uhrzeit und Ort, farbige Zeitleiste, Karte, Tabelle „Wann | Wo | Netz“, Vergleich aller vier Netze auf dieser Fahrt und Tipps (z. B. „Downloads vor 08:33 erledigen“).
+* **Verbindung und Streckenverlauf:** live von Transitous (`/api/v1/plan` mit Streckengeometrie und Zwischenhalten). Die Uhrzeit an jedem Punkt wird zwischen den Halten interpoliert.
+* **Umgebung:** Orte (Stadt, Kleinstadt, Ortsteil, Dorf) und Eisenbahntunnel aus OpenStreetMap. Beim Veröffentlichen lädt `pages.yml` den Deutschland-Auszug von Geofabrik (einen Monat lang zwischengespeichert), filtert ihn mit osmium und legt kleine 1°×1°-Kacheln nach `netz/data/` auf gh-pages (`.github/netz-data/`). Im Repository liegen diese Daten nicht. Die Seite lädt nur die Kacheln entlang der Strecke. Für Abschnitte im Ausland fragt sie live die Overpass-API (mit Wiederholung und mehreren Servern). Fällt die aus, zählen ersatzweise die Bahnhöfe als Ortschaften.
+* **Netzqualität ist eine Schätzung** (`netz/model.js`): Je näher an Orten, desto besser. Jeder Anbieter hat eine eigene Grundversorgung auf freier Strecke, grob nach den Bahn-Ergebnissen der Netztests 2024/25. Lange Tunnel außerhalb von Städten gelten als Funkloch, Stadttunnel als versorgt. Abzüge gibt es über 200 km/h, für Regionalzüge (funkdichte Scheiben) und für den Berufsverkehr in Städten.
+* **Selbst messen:** Während der Fahrt misst das Handy alle 20 Sekunden mit Standort, wie schnell eine kleine Anfrage (`netz/ping.txt`) durchkommt. Die Messpunkte bleiben auf dem Gerät, lassen sich exportieren und importieren und ersetzen bei späteren Abfragen in 400 m Umkreis die Schätzung.
+
+Offizielle Messwerte der Netzbetreiber zeigt die [Mobilfunk-Karte der Bundesnetzagentur](https://www.bundesnetzagentur.de/mobilfunkmonitoring). Eine Schnittstelle, die der Browser direkt abfragen kann, gibt es dafür bisher nicht.
+
+**Test:** `.github/workflows/netz-test.yml` startet bei jeder Änderung einen echten Browser mit echten Daten (Köln–Frankfurt, München–Garmisch).
+
 ## Dateien
 
 * `index.html`, `styles.css`, `app.js`: die App

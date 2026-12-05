@@ -17,11 +17,25 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Monat bestimmen (OSM-Auszug wird einen Monat lang wiederverwendet)
+        id: month
+        run: echo "m=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/netz-data/de.osm.pbf
+          key: osm-de-${{ steps.month.outputs.m }}
+      - name: Netz im Zug – Orte und Tunnel aus OpenStreetMap aufbereiten
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          .github/netz-data/build.sh netz/data
       - name: App-Dateien auf den Branch gh-pages legen (GitHub Pages veröffentlicht ihn)
         run: |
           mkdir site
           cp index.html styles.css stats.js app.js sw.js manifest.webmanifest icon.svg site/
-          cp -r bildsuche site/
+          cp -r bildsuche netz site/
           touch site/.nojekyll
           cd site
           git init -q -b gh-pages
@@ -35,4 +49,5 @@ jobs:
           sleep 60
           curl -sS -o /dev/null -w "Webseite: %{http_code}\n" https://froetom-crypto.github.io/Claude-Test/
           curl -sS -o /dev/null -w "Bildsuche: %{http_code}\n" https://froetom-crypto.github.io/Claude-Test/bildsuche/
+          curl -sS -o /dev/null -w "Netz im Zug: %{http_code}\n" https://froetom-crypto.github.io/Claude-Test/netz/
           curl -sS -o /dev/null -w "Statistik: %{http_code}\n" https://raw.githubusercontent.com/froetom-crypto/Claude-Test/stats-data/stats.json
