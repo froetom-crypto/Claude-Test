@@ -8,7 +8,7 @@ import path from 'node:path';
 const [, , input, outDir] = process.argv;
 const KIND = { city: 0, town: 1, suburb: 2, village: 3 };
 const RAIL = new Set(['rail', 'light_rail', 'subway', 'narrow_gauge']);
-const TUN = new Set(['yes', 'building_passage', 'culvert']);
+const TUN = new Set(['yes']);
 const tiles = new Map();
 const tile = (k) => { if (!tiles.has(k)) tiles.set(k, { p: [], t: [] }); return tiles.get(k); };
 const key = (lat, lon) => `${Math.floor(lat)}_${Math.floor(lon)}`;
@@ -52,7 +52,9 @@ for await (let line of rl) {
     tile(key(lat, lon)).p.push(row); nP++;
   } else if (g.type === 'LineString' && RAIL.has(pr.railway) && TUN.has(pr.tunnel)) {
     const pts = simplify(g.coordinates.map(([lon, lat]) => [lat, lon]), 8).map(([a, b]) => [r5(a), r5(b)]);
-    const t = { i: ++tid, n: pr['tunnel:name'] || pr.name || '', g: pts };
+    // „name“ ist an Gleisen oft der Streckenname – nur nehmen, wenn er nach Tunnel klingt
+    const nm = pr['tunnel:name'] || (/tunnel/i.test(pr.name || '') ? pr.name : '');
+    const t = { i: ++tid, n: nm, g: pts };
     const ks = new Set(pts.map(([a, b]) => key(a, b)));
     for (const k of ks) tile(k).t.push(t);
     nT++;

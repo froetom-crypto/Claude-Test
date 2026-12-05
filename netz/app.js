@@ -210,7 +210,7 @@
         const c = queue.shift();
         const ll = c.map((p) => p.join(',')).join(',');
         const q = `[out:json][timeout:25];
-way[railway~"^(rail|light_rail|subway|narrow_gauge)$"][tunnel~"^(yes|building_passage|culvert)$"](around:40,${ll});out tags geom;
+way[railway~"^(rail|light_rail|subway|narrow_gauge)$"][tunnel=yes](around:40,${ll});out tags geom;
 node[place~"^(city|town)$"](around:15000,${ll});out body;
 node[place~"^(village|suburb)$"](around:3500,${ll});out body;`;
         try { const res = await overpass(q, worker); elements.push(...(res.elements || [])); }

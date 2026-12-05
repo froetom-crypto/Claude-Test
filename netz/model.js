@@ -131,7 +131,7 @@
       } else if (el.type === 'way' && el.geometry && tg.tunnel) {
         const g = el.geometry.map((n) => [n.lat, n.lon]);
         let len = 0; for (let i = 1; i < g.length; i++) len += dist(g[i - 1], g[i]);
-        tunnels.push({ g, len, name: tg['tunnel:name'] || tg.name || '' });
+        tunnels.push({ g, len, name: tg['tunnel:name'] || (/tunnel/i.test(tg.name || '') ? tg.name : '') });
       }
     }
     // zusammenhängende Tunnelteile (mehrere Gleise / Abschnitte) zu einer Länge zusammenfassen
@@ -232,7 +232,10 @@
         pts.push({ ...x, leg: li, label: leg.label, q: r.q, why: r.why, near: r.near, source: r.source, level: levelOf(r.q) });
       }
     });
-    return { pts, segments: segmentsOf(pts), summary: summarize(pts) };
+    const segments = segmentsOf(pts);
+    const summary = summarize(pts);
+    if (summary) summary.worst = worstOf(segments);
+    return { pts, segments, summary };
   }
 
   // aufeinanderfolgende Punkte gleicher Stufe zusammenfassen; kurze Stücke (< 90 s) in den Nachbarn schlucken
@@ -269,6 +272,21 @@
     });
   }
 
+  // längstes Stück aus aufeinanderfolgenden Abschnitten „Schlecht“/„Funkloch“;
+  // dazwischen liegende „Mäßig“-Stücke unter 1 Minute zählen mit
+  function worstOf(segs) {
+    const bad = (g) => g.level.key === 'weak' || g.level.key === 'none';
+    let best = null, cur = null;
+    const close = () => { if (cur && (!best || cur.to.t - cur.from.t > best.to.t - best.from.t)) best = cur; cur = null; };
+    segs.forEach((g, i) => {
+      const shortOk = g.level.key === 'ok' && g.to.t - g.from.t < 60e3 && cur && segs[i + 1] && bad(segs[i + 1]) && segs[i + 1].leg === g.leg;
+      if ((bad(g) || shortOk) && (!cur || cur.leg === g.leg)) { if (!cur) cur = { from: g.from, to: g.to, leg: g.leg }; else cur.to = g.to; }
+      else { close(); if (bad(g)) cur = { from: g.from, to: g.to, leg: g.leg }; }
+    });
+    close();
+    return best;
+  }
+
   function summarize(pts) {
     if (!pts.length) return null;
     const share = {};
@@ -286,7 +304,7 @@
     return { share, avg, usable: share.top + share.good, worst: best, score: Math.round(avg * 100) };
   }
 
-  const api = { PROVIDERS, LEVELS, levelOf, dist, decodePolyline, resample, simplify, attachTimes, prepareEnv, analyze, quality, segmentsOf, summarize };
+  const api = { worstOf, PROVIDERS, LEVELS, levelOf, dist, decodePolyline, resample, simplify, attachTimes, prepareEnv, analyze, quality, segmentsOf, summarize };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.NetzModel = api;
 })(typeof window !== 'undefined' ? window : globalThis);
