@@ -11,6 +11,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Rohdaten prüfen
+        run: node .github/e2e/netz-debug.mjs || true
       - name: Seite im echten Browser mit Live-Daten
         run: |
           npm i --no-save --silent playwright-core@1.48.2
