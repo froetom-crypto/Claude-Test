@@ -2,7 +2,7 @@ name: Netz im Zug testen (echter Browser, echte Daten)
 on:
   workflow_dispatch:
   push:
-    paths: ['netz/**', '.github/e2e/netz.cjs', '.github/workflows/netz-test.yml']
+    paths: ['netz/**', '.github/e2e/netz.cjs', '.github/netz-data/**', '.github/workflows/netz-test.yml']
 jobs:
   e2e:
     runs-on: ubuntu-latest
@@ -11,8 +11,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Rohdaten prüfen
-        run: node .github/e2e/netz-debug.mjs || true
+      - name: Orte und Tunnel aus OpenStreetMap aufbereiten (nur für den Test, wird nicht eingecheckt)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          .github/netz-data/build.sh netz/data
       - name: Seite im echten Browser mit Live-Daten
         run: |
           npm i --no-save --silent playwright-core@1.48.2

@@ -159,15 +159,49 @@
     }
     throw lastErr;
   }
+  // Vorbereitete Kacheln (aus dem Deutschland-Auszug von OpenStreetMap, siehe .github/netz-data)
+  const KINDS = ['city', 'town', 'suburb', 'village'];
+  let tileIndex;
+  const tileCache = new Map();
+  async function loadTileIndex() {
+    if (tileIndex === undefined) {
+      try { const r = await fetch('data/index.json'); tileIndex = r.ok ? new Set((await r.json()).tiles) : null; } catch { tileIndex = null; }
+    }
+    return tileIndex;
+  }
+  async function tilesFor(coarse) {
+    const idx = await loadTileIndex();
+    if (!idx) return null;
+    // Kacheln der Strecke plus Rand von 0,25°, damit Orte knapp hinter der Kachelgrenze mitzählen
+    const need = new Set();
+    for (const [lat, lon] of coarse) for (const dl of [-0.25, 0, 0.25]) for (const dn of [-0.3, 0, 0.3]) need.add(`${Math.floor(lat + dl)}_${Math.floor(lon + dn)}`);
+    const have = [...need].filter((k) => idx.has(k));
+    // Punkte, deren eigene Kachel fehlt (Ausland) → dafür braucht es Overpass
+    const uncovered = coarse.filter(([lat, lon]) => !idx.has(`${Math.floor(lat)}_${Math.floor(lon)}`));
+    const elements = [], seenT = new Set();
+    await Promise.all(have.map(async (k) => {
+      if (!tileCache.has(k)) tileCache.set(k, fetch(`data/${k}.json`).then((r) => (r.ok ? r.json() : { p: [], t: [] })).catch(() => { tileCache.delete(k); return { p: [], t: [] }; }));
+      const t = await tileCache.get(k);
+      t.p.forEach((x, i) => elements.push({ type: 'node', id: `${k}/${i}`, lat: x[0], lon: x[1], tags: { place: KINDS[x[2]], name: x[3], population: x[4] || '' } }));
+      for (const tu of t.t) if (!seenT.has(tu.i)) { seenT.add(tu.i); elements.push({ type: 'way', id: 't' + tu.i, tags: { tunnel: 'yes', 'tunnel:name': tu.n }, geometry: tu.g.map(([lat, lon]) => ({ lat, lon })) }); }
+    }));
+    return { elements, uncovered };
+  }
+
   const envCache = new Map();
   async function envFor(legs) {
-    const coarse = [];
+    let coarse = [];
     for (const l of legs) coarse.push(...M.simplify(l.line, 1500));
     const key = coarse.filter((_, i) => i % 5 === 0).map((p) => p.join(',')).join(';');
     if (envCache.has(key)) return envCache.get(key);
+    const pre = await tilesFor(coarse);
+    if (pre) {
+      if (!pre.uncovered.length) { const env = M.prepareEnv({ elements: pre.elements }); env.missing = 0; envCache.set(key, env); return env; }
+      coarse = pre.uncovered; // nur den Teil im Ausland bei Overpass abfragen
+    }
     const chunks = [];
     for (let i = 0; i < coarse.length; i += 180) chunks.push(coarse.slice(Math.max(0, i - 1), i + 180));
-    const elements = [];
+    const elements = pre ? pre.elements : [];
     let done = 0, failed = 0;
     // höchstens 2 Abfragen gleichzeitig, damit Overpass nicht drosselt
     const queue = chunks.slice();
