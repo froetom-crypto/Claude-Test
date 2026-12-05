@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1a1a19">
+  <title>Netz im Zug</title>
+  <link rel="icon" href="../icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <h1>📶 Netz im Zug</h1>
+    <a class="back" href="../">← Pünktlich</a>
+  </header>
+
+  <main>
+    <form id="form" class="card" autocomplete="off">
+      <label class="field"><span>Von</span>
+        <input id="from" type="text" placeholder="z. B. Köln Hbf" required>
+        <ul class="suggest" id="from-suggest" role="listbox"></ul>
+      </label>
+      <label class="field"><span>Nach</span>
+        <div class="row">
+          <input id="to" type="text" placeholder="z. B. Berlin Hbf" required>
+          <button type="button" id="swap" class="icon-btn" title="Tauschen" aria-label="Start und Ziel tauschen">⇅</button>
+        </div>
+        <ul class="suggest" id="to-suggest" role="listbox"></ul>
+      </label>
+      <label class="field"><span>Abfahrt ab</span>
+        <div class="row">
+          <input id="time" type="time" required>
+          <input id="date" type="date" required class="date">
+        </div>
+      </label>
+      <label class="field"><span>Dein Mobilfunkanbieter</span>
+        <select id="provider">
+          <optgroup label="Netzbetreiber">
+            <option value="telekom">Telekom</option>
+            <option value="vodafone">Vodafone</option>
+            <option value="o2">O2 (Telefónica)</option>
+            <option value="1und1">1&amp;1</option>
+          </optgroup>
+          <optgroup label="Im Telekom-Netz">
+            <option value="telekom" data-brand="congstar">congstar</option>
+            <option value="telekom" data-brand="ja!mobil">ja!mobil / Penny Mobil</option>
+            <option value="telekom" data-brand="fraenk">fraenk</option>
+          </optgroup>
+          <optgroup label="Im Vodafone-Netz">
+            <option value="vodafone" data-brand="otelo">otelo</option>
+            <option value="vodafone" data-brand="Lidl Connect">Lidl Connect</option>
+          </optgroup>
+          <optgroup label="Im O2-Netz">
+            <option value="o2" data-brand="Aldi Talk">Aldi Talk</option>
+            <option value="o2" data-brand="Blau">Blau</option>
+            <option value="o2" data-brand="Fonic">Fonic</option>
+            <option value="o2" data-brand="Tchibo Mobil">Tchibo Mobil</option>
+            <option value="o2" data-brand="WinSIM">WinSIM / simply</option>
+          </optgroup>
+        </select>
+      </label>
+      <button class="primary" type="submit" id="go">Netz auf der Strecke prüfen</button>
+    </form>
+
+    <p id="status" class="status" aria-live="polite"></p>
+    <div id="journeys"></div>
+    <div id="out"></div>
+
+    <section class="card" id="measure-card">
+      <h2>🎯 Selbst messen</h2>
+      <p class="muted small">Schalte das während der Fahrt ein. Das Handy misst dann alle 20 Sekunden mit Standort, wie schnell eine kleine Anfrage durchkommt. Deine Messungen werden nur auf diesem Gerät gespeichert. Bei der nächsten Abfrage ersetzen sie dort die Schätzung.</p>
+      <div class="row wrap">
+        <button type="button" id="measure-btn" class="chip">Messung starten</button>
+        <button type="button" id="export-btn" class="chip">Exportieren</button>
+        <label class="chip file">Importieren<input type="file" id="import-file" accept="application/json" hidden></label>
+        <button type="button" id="clear-btn" class="chip danger">Löschen</button>
+      </div>
+      <p id="measure-status" class="muted small" aria-live="polite"></p>
+    </section>
+
+    <details class="card about">
+      <summary>Woher kommen die Werte?</summary>
+      <ul class="small">
+        <li><b>Verbindung und Streckenverlauf:</b> live von <a href="https://transitous.org" target="_blank" rel="noopener">Transitous</a> (freie Fahrplanauskunft, DELFI-Daten). Wann du wo bist, wird aus den Zwischenhalten berechnet.</li>
+        <li><b>Umgebung:</b> Orte und Eisenbahntunnel entlang der Strecke aus <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> (© OpenStreetMap-Mitwirkende, ODbL). Für Deutschland werden sie beim Veröffentlichen der Seite vorbereitet. Im Ausland kommen sie live über die Overpass-API.</li>
+        <li><b>Netzqualität:</b> eine <b>Schätzung</b>. Je näher an Städten, desto besser. Lange Tunnel außerhalb von Städten sind meist Funklöcher. Schnellfahrstrecken über 200 km/h und Regionalzüge mit funkdichten Scheiben schneiden schlechter ab. Wie gut jeder Anbieter auf freier Strecke ist, folgt grob den Bahn-Ergebnissen der großen Netztests 2024/25. Echte Messwerte der Netzbetreiber gibt es in der <a href="https://www.bundesnetzagentur.de/mobilfunkmonitoring" target="_blank" rel="noopener">Mobilfunk-Karte der Bundesnetzagentur</a>. Deine eigenen Messungen gehen vor.</li>
+        <li>Inoffiziell, keine Gewähr.</li>
+      </ul>
+    </details>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="model.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
