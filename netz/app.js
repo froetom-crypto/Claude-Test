@@ -11,7 +11,7 @@
     set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
   };
   const API = 'https://api.transitous.org';
-  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+  const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   const status = (t, err) => { const el = $('#status'); el.textContent = t || ''; el.classList.toggle('err', !!err); };
 
   // ---------- Transitous ----------
@@ -138,15 +138,20 @@
   }
 
   // ---------- OpenStreetMap: Orte und Tunnel entlang der Strecke ----------
-  async function overpass(query) {
+  async function overpass(query, offset = 0) {
     let lastErr;
-    for (const url of OVERPASS) {
-      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 90000);
-      try {
-        const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-        if (!r.ok) throw new Error('Overpass ' + r.status);
-        return await r.json();
-      } catch (e) { lastErr = e; } finally { clearTimeout(to); }
+    // bis zu 3 Runden über alle Server, mit Pause – Overpass ist oft kurz überlastet
+    for (let round = 0; round < 3; round++) {
+      for (let k = 0; k < OVERPASS.length; k++) {
+        const url = OVERPASS[(k + offset) % OVERPASS.length];
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 60000);
+        try {
+          const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(query), headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
+          if (!r.ok) throw new Error('Overpass ' + r.status);
+          return await r.json();
+        } catch (e) { lastErr = e; } finally { clearTimeout(to); }
+      }
+      await new Promise((res) => setTimeout(res, 2000 * (round + 1)));
     }
     throw lastErr;
   }
@@ -159,10 +164,10 @@
     const chunks = [];
     for (let i = 0; i < coarse.length; i += 180) chunks.push(coarse.slice(Math.max(0, i - 1), i + 180));
     const elements = [];
-    let done = 0;
+    let done = 0, failed = 0;
     // höchstens 2 Abfragen gleichzeitig, damit Overpass nicht drosselt
     const queue = chunks.slice();
-    await Promise.all([0, 1].map(async () => {
+    await Promise.all([0, 1].map(async (worker) => {
       while (queue.length) {
         const c = queue.shift();
         const ll = c.map((p) => p.join(',')).join(',');
@@ -170,14 +175,15 @@
 way[railway~"^(rail|light_rail|subway|narrow_gauge)$"][tunnel~"^(yes|building_passage|culvert)$"](around:40,${ll});out tags geom;
 node[place~"^(city|town)$"](around:15000,${ll});out body;
 node[place~"^(village|suburb)$"](around:3500,${ll});out body;`;
-        const res = await overpass(q);
-        elements.push(...(res.elements || []));
+        try { const res = await overpass(q, worker); elements.push(...(res.elements || [])); }
+        catch { failed++; }
         status(`Lade Orte und Tunnel entlang der Strecke … ${++done}/${chunks.length}`);
       }
     }));
     const seen = new Set();
     const env = M.prepareEnv({ elements: elements.filter((e) => { const k = e.type + e.id; if (seen.has(k)) return false; seen.add(k); return true; }) });
-    envCache.set(key, env);
+    env.missing = failed / chunks.length;
+    if (!failed) envCache.set(key, env);
     return env;
   }
 
@@ -189,9 +195,22 @@ node[place~"^(village|suburb)$"](around:3500,${ll});out body;`;
     status('Lade Orte und Tunnel entlang der Strecke …');
     let env, envErr = null;
     try { env = await envFor(legs); }
-    catch (e) { envErr = e; env = { places: [], tunnels: [] }; }
+    catch (e) { env = { places: [], tunnels: [], missing: 1 }; }
+    if (env.missing > 0) envErr = env.missing >= 1 ? 'ganz' : 'teilweise';
+    // Bahnhöfe liegen in Orten: als Ersatz/Ergänzung zu den OpenStreetMap-Orten
+    env = { ...env, places: env.places.concat(stopPlaces(legs, env.missing > 0)) };
     current = { it, legs, env, envErr };
     render();
+  }
+
+  function stopPlaces(legs, strong) {
+    const out = [];
+    for (const l of legs) for (const st of l.stops) {
+      if (!Number.isFinite(st.lat)) continue;
+      const big = /hbf|hauptbahnhof|flughafen/i.test(st.name || '');
+      out.push({ p: [st.lat, st.lon], kind: strong ? (big ? 'city' : 'town') : 'village', name: '', pop: 0 });
+    }
+    return out;
   }
 
   // ---------- Darstellung ----------
@@ -202,7 +221,7 @@ node[place~"^(village|suburb)$"](around:3500,${ll});out body;`;
     const pk = providerKey();
     const res = M.analyze(legs, env, { provider: pk, meas });
     const all = Object.keys(M.PROVIDERS).map((k) => ({ k, s: M.analyze(legs, env, { provider: k, meas }).summary }));
-    status(envErr ? 'Hinweis: Orte und Tunnel konnten nicht geladen werden (OpenStreetMap antwortet nicht). Die Schätzung ist deshalb sehr grob.' : '', !!envErr);
+    status(envErr ? `Hinweis: Orte und Tunnel konnten ${envErr === 'ganz' ? 'nicht' : 'nur teilweise'} geladen werden, OpenStreetMap ist gerade überlastet. Ersatzweise zählen die Bahnhöfe als Ortschaften, Tunnel fehlen dort. Später nochmal versuchen ergibt eine genauere Schätzung.` : '', !!envErr);
     const S = res.summary;
     if (!S) { $('#out').innerHTML = '<p class="card">Keine Streckendaten.</p>'; return; }
     const lvl = M.levelOf(S.avg);
