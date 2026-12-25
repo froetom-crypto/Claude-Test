@@ -35,6 +35,10 @@ enum Service {
         return !isApp() || playIntent("", "").resolveActivity(c.getPackageManager()) != null;
     }
 
+    boolean missing(Context c) {
+        return isApp() && c.getPackageManager().getLaunchIntentForPackage(pkg) == null && !available(c);
+    }
+
     Intent playIntent(String artist, String title) {
         return new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                 .setPackage(pkg)

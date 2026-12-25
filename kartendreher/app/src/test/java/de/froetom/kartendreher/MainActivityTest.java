@@ -417,4 +417,66 @@ public class MainActivityTest {
         find(root, TextView.class, "Auflösen").performClick();
         assertTrue(find(root, SongCard.class, null).open());
     }
+
+    @Test public void fehlendeAppWirdAngebotenUndFuehrtZumPlayStore() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        android.widget.Spinner services = find(a.getWindow().getDecorView(), android.widget.Spinner.class, null);
+        int apple = -1;
+        for (int i = 0; i < services.getCount(); i++) if (services.getItemAtPosition(i).toString().contains("Apple-Music-App (nicht installiert)")) apple = i;
+        services.setSelection(apple);
+        shadowOf(Looper.getMainLooper()).idle();
+        services.getOnItemSelectedListener().onItemSelected(services, null, apple, 0);
+        assertEquals("Hörprobe bleibt gewählt", 0, services.getSelectedItemPosition());
+        android.app.AlertDialog dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(shadowOf(a).getNextStartedActivity().getDataString().endsWith("id=com.apple.android.music"));
+    }
+
+    private static void tap(View root, String button) {
+        find(root, android.widget.Button.class, button).performClick();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+    }
+
+    @Test public void partieMitVetoUndFortsetzen() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 5));
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        View root = a.getWindow().getDecorView();
+        tap(root, "Partie mit Punkten");
+        android.app.AlertDialog dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        assertTrue("ohne Namen geht es nicht los", dialog.isShowing());
+        View names = dialog.getWindow().getDecorView();
+        find(names, android.widget.EditText.class, "").setText("Anna");
+        ((android.widget.EditText) ((ViewGroup) find(names, android.widget.EditText.class, "Anna").getParent()).getChildAt(1)).setText("Ben");
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        assertFalse(find(root, TextView.class, "Karte scannen").isShown());
+        assertTrue(find(root, TextView.class, "Anna ist dran") != null);
+        tap(root, "Lied abspielen");
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+        assertFalse(find(root, SongCard.class, null).open());
+        assertFalse("Auflösen erst nach dem Legen", find(root, TextView.class, "Auflösen").isShown());
+        tap(root, "+");
+        tap(root, "Fertig");
+        tap(root, "Veto: Ben");
+        tap(root, "+");
+        assertTrue(find(root, TextView.class, "●1") != null);
+
+        // App neu gestartet: Die Partie geht an derselben Stelle weiter
+        root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        PartyView party = find(root, PartyView.class, null);
+        assertTrue(find(party, TextView.class, "Halt, stopp") != null);
+        tap(party, "Auflösen");
+        assertTrue(find(root, SongCard.class, null).open());
+        assertTrue("eine der beiden Stellen stimmt immer", find(party, TextView.class, "bekommt die Karte") != null);
+        assertEquals(null, find(party, TextView.class, "niemand"));
+        tap(party, "Weiter: Ben");
+        assertTrue(find(party, TextView.class, "Ben ist dran") != null);
+        assertFalse(find(root, SongCard.class, null).open());
+    }
 }

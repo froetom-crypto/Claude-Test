@@ -59,9 +59,13 @@ final class SongCard extends FrameLayout {
         artist.setText(artistName);
         title.setText(titleName);
         year.setText(yearText);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, FRONTS[number % FRONTS.length]);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, front(number));
         g.setCornerRadius(radius());
         front.setBackground(g);
+    }
+
+    static int[] front(int number) {
+        return FRONTS[number % FRONTS.length];
     }
 
     boolean open() {

@@ -6,7 +6,7 @@ Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spie
 
 - **Hörprobe** (voreingestellt): etwa 30 Sekunden aus Apples iTunes-Suche, ohne App und Konto. Startet von selbst, der Titel bleibt verdeckt. Springt auch ein, wenn ein anderer Dienst den Song nicht startet.
 - **Qobuz-Webplayer** (nur Android-App): ganze Songs mit Abo. `assets/driver.js` sucht den Song und startet ihn hinter der Spielfläche. Anmeldung nur mit E-Mail und Passwort, Google sperrt eingebaute Browser.
-- **Installierte Musik-Apps** (nur Android-App): über Androids `MEDIA_PLAY_FROM_SEARCH`, sofern die App den Befehl annimmt (`Service.java`). Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
+- **Installierte Musik-Apps** (nur Android-App): über Androids `MEDIA_PLAY_FROM_SEARCH`, sofern die App den Befehl annimmt (`Service.java`). Fehlende Apps stehen mit „nicht installiert“ in der Liste und führen zum Play Store. Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
 
 Welches Lied zu welcher Karte gehört, steht fest in `assets/lieder.json`, erzeugt von `lieder-suchen.cjs` mit den Regeln aus `assets/match.js`. Beim Spielen wird nicht gesucht: Apples Suche lehnt Anfragen zufällig ab und verschweigt als „Explicit“ markierte Lieder.
 
@@ -30,6 +30,10 @@ Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
 ## Zufallskarte
 
 Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles gemischt oder ein Spiel, dazu beliebige Erweiterungen; `Deck.java`), ohne Wiederholung, bis alle Karten dran waren.
+
+## Partie mit Punkten
+
+Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, die anderen können für eine Münze Veto einlegen, dann auflösen. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart.
 
 ## Anleitung
 

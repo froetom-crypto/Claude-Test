@@ -59,6 +59,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.widget.EditText;
 import android.text.TextUtils;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
@@ -94,6 +97,12 @@ public class MainActivity extends ComponentActivity {
     private String driver;
     private Deck deck;
     private Button edition;
+    private Party party; // null = keine Partie angefangen
+    private PartyView partyView;
+    private Button partyButton;
+    private View[] soloViews; // im Partie-Modus ausgeblendet
+    private boolean partyMode;
+    private boolean songBroken;
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
     private boolean pageReady; // Webplayer geladen?
@@ -152,7 +161,8 @@ public class MainActivity extends ComponentActivity {
         setContentView(root);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (cover.getVisibility() == View.VISIBLE) moveTaskToBack(true);
+                if (cover.getVisibility() == View.VISIBLE && partyMode) leaveParty();
+                else if (cover.getVisibility() == View.VISIBLE) moveTaskToBack(true);
                 else if (web.canGoBack()) web.goBack();
                 else showGame(true);
             }
@@ -171,6 +181,7 @@ public class MainActivity extends ComponentActivity {
     private void openCard(Intent intent) {
         if (!Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getDataString() == null) return;
         showGame(true);
+        if (partyMode) leaveParty();
         onScanned(intent.getDataString());
     }
 
@@ -270,8 +281,17 @@ public class MainActivity extends ComponentActivity {
         style(playPause, Color.TRANSPARENT, SongCard.CYAN, TEXT);
         style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
         box.addView(row(playPause, reveal));
+        partyView = new PartyView(this, new PartyHost());
+        partyView.setVisibility(View.GONE);
+        box.addView(partyView, new LinearLayout.LayoutParams(-1, -2));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(row(random, edition));
+        View randomRow = row(random, edition);
+        box.addView(randomRow);
+        party = Party.load(prefs().getString("party", ""));
+        partyButton = button("", v -> openParty());
+        style(partyButton, Color.TRANSPARENT, SongCard.PINK, TEXT);
+        labelParty();
+        box.addView(partyButton, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.addView(services, new LinearLayout.LayoutParams(0, -2, 1));
@@ -279,8 +299,138 @@ public class MainActivity extends ComponentActivity {
         box.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
+        soloViews = new View[] {scan, randomRow, partyButton, bottom};
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         return box;
+    }
+
+    // ---------- Partie mit Punkten ----------
+
+    private final class PartyHost implements PartyView.Host {
+        @Override public boolean drawSong() {
+            if (missingSteps() > 0) {
+                askForCurtain();
+                return false;
+            }
+            drawCard();
+            party.song(card.optString(0) + "/" + card.optInt(1), card.optInt(4));
+            show(reveal, false);
+            return true;
+        }
+
+        @Override public int drawYear() { return cards.get(deck.draw(songs.keySet())).optInt(4); }
+        @Override public boolean songBroken() { return songBroken; }
+        @Override public void flipCard(boolean open) { showSolution(open); }
+
+        @Override public void changed() {
+            if (party == null) return;
+            if (party.phase == Party.Phase.TURN && card != null) { // nächste Person: Karte wieder verdecken
+                reset();
+                status.setText("");
+            }
+            prefs().edit().putString("party", party.save()).apply();
+        }
+
+        @Override public void leave() { leaveParty(); }
+
+        @Override public void newParty() {
+            leaveParty();
+            askPlayers();
+        }
+    }
+
+    private void labelParty() {
+        partyButton.setText(party == null || party.phase == Party.Phase.OVER ? "Partie mit Punkten" : "Partie fortsetzen");
+    }
+
+    private void openParty() {
+        if (party == null || party.phase == Party.Phase.OVER) {
+            askPlayers();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Partie läuft noch")
+                .setPositiveButton("Fortsetzen", (d, w) -> enterParty())
+                .setNegativeButton("Neue Partie", (d, w) -> askPlayers())
+                .show();
+    }
+
+    private void askPlayers() {
+        LinearLayout list = column();
+        list.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView info = text(16);
+        info.setGravity(Gravity.START);
+        info.setPadding(0, 0, 0, dp(8));
+        info.setText("Lieder aus: " + deck.label() + ". Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Eine Münze kostet: Veto einlegen oder ein anderes Lied. Eine Münze gibt es, wenn du Titel und Interpret weißt.");
+        list.addView(info);
+        LinearLayout names = column();
+        list.addView(names);
+        String[] last = prefs().getString("names", "").split("\n");
+        for (int i = 0; i < Math.max(2, last.length); i++) addName(names, i < last.length ? last[i] : "");
+        Button more = button("+ Person dazu", v -> addName(names, "").requestFocus());
+        list.addView(more, new LinearLayout.LayoutParams(-1, -2));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Wer spielt mit?")
+                .setView(scroll)
+                .setPositiveButton("Los geht’s", null)
+                .setNegativeButton("Abbrechen", null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            List<String> chosen = new ArrayList<>();
+            for (int i = 0; i < names.getChildCount(); i++) {
+                String n = ((EditText) names.getChildAt(i)).getText().toString().trim();
+                if (!n.isEmpty()) chosen.add(n);
+            }
+            if (chosen.size() < 2) {
+                Toast.makeText(this, "Trage mindestens zwei Namen ein.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            List<Integer> years = new ArrayList<>();
+            for (int i = 0; i < chosen.size(); i++) years.add(cards.get(deck.draw(songs.keySet())).optInt(4));
+            party = Party.start(chosen, years);
+            prefs().edit().putString("names", String.join("\n", chosen)).putString("party", party.save()).apply();
+            dialog.dismiss();
+            enterParty();
+        });
+    }
+
+    private EditText addName(LinearLayout names, String name) {
+        EditText e = new EditText(this);
+        e.setHint("Name " + (names.getChildCount() + 1));
+        e.setText(name);
+        e.setTextSize(18);
+        e.setSingleLine();
+        e.setMinHeight(dp(48));
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(14)});
+        names.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        return e;
+    }
+
+    private void enterParty() {
+        partyMode = true;
+        reset();
+        status.setText("");
+        for (View v : soloViews) v.setVisibility(View.GONE);
+        partyView.setVisibility(View.VISIBLE);
+        JSONArray running = cards.get(party.card);
+        if (running != null) { // unterbrochene Runde: gleiches Lied noch einmal
+            play(running);
+            show(reveal, false);
+            showSolution(party.phase == Party.Phase.RESULT);
+        }
+        partyView.show(party);
+    }
+
+    private void leaveParty() {
+        partyMode = false;
+        reset();
+        partyView.setVisibility(View.GONE);
+        for (View v : soloViews) v.setVisibility(View.VISIBLE);
+        labelParty();
+        status.setText("Scanne eine Karte oder zieh eine Zufallskarte.");
     }
 
     private void showSolution(boolean show) {
@@ -496,6 +646,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void reset() {
+        songBroken = false;
         card = null;
         fallback = null;
         scannedAt = SystemClock.uptimeMillis();
@@ -570,10 +721,18 @@ public class MainActivity extends ComponentActivity {
         }
         status.setText("Song wird geladen …");
         clip.play(song.optLong(2), song.optString(3), new Clip.Listener() {
-            @Override public void started() { showClip(); }
+            @Override public void started() {
+                if (songBroken) {
+                    songBroken = false;
+                    partyView.refresh();
+                }
+                showClip();
+            }
             @Override public void failed(String message) {
                 status.setText(message);
                 songCard.play(false);
+                songBroken = true;
+                partyView.refresh();
                 playPause.setText("Noch einmal versuchen");
                 show(playPause, true);
             }
@@ -625,7 +784,7 @@ public class MainActivity extends ComponentActivity {
         playPause.setText(playing ? "Pause" : "Abspielen");
         boolean mute = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
         status.setText(playing && mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste."
-                : !playing ? (songCard.open() ? "Bereit für die nächste Karte?" : "Raten! Danach „Auflösen“ antippen.")
+                : !playing ? (songCard.open() ? (partyMode ? "" : "Bereit für die nächste Karte?") : partyMode ? "„Abspielen“ wiederholt das Lied." : "Raten! Danach „Auflösen“ antippen.")
                 : fallback == null ? "♪ Song läuft" : "♪ Hörprobe läuft\n" + fallback);
     }
 
@@ -643,9 +802,10 @@ public class MainActivity extends ComponentActivity {
         try {
             saved = Service.valueOf(prefs().getString("service", ""));
         } catch (IllegalArgumentException ignored) { }
-        service = saved != null && offered.contains(saved) ? saved : Service.CLIP;
+        service = saved != null && offered.contains(saved) && saved.available(this) ? saved : Service.CLIP;
+        for (Service s : Service.values()) if (!offered.contains(s)) offered.add(s); // was nicht geht, ans Ende
         String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label;
+        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
@@ -655,6 +815,14 @@ public class MainActivity extends ComponentActivity {
 
     private void choose(Service s) {
         if (s == service) return;
+        if (!s.available(this)) {
+            services.setSelection(offered.indexOf(service));
+            if (s.missing(this)) askInstall(s);
+            else new AlertDialog.Builder(this).setTitle(s.label)
+                    .setMessage("Diese App erlaubt anderen Apps auf deinem Handy nicht, ein Lied zu starten. Nimm die Hörprobe oder einen anderen Dienst.")
+                    .setPositiveButton("OK", null).show();
+            return;
+        }
         stopMusic();
         service = s;
         prefs().edit().putString("service", s.name()).apply();
@@ -684,6 +852,19 @@ public class MainActivity extends ComponentActivity {
                 : service == Service.CLIP ? "Scanne eine Karte oder zieh eine Zufallskarte."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
+    }
+
+    private void askInstall(Service s) {
+        new AlertDialog.Builder(this)
+                .setTitle(s.label)
+                .setMessage("Installiere die App und melde dich dort an. Für ganze Songs brauchst du meist ein Abo. "
+                        + "Komm danach hierher zurück und wähle den Dienst noch einmal.")
+                .setPositiveButton("Zum Play Store", (d, w) -> {
+                    Uri page = Uri.parse("https://play.google.com/store/apps/details?id=" + s.pkg);
+                    if (!launch(new Intent(Intent.ACTION_VIEW, page))) status.setText("Der Play Store ließ sich nicht öffnen.");
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
     }
 
     private int missingSteps() {
