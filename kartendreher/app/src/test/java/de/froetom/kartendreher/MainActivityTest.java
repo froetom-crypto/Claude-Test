@@ -11,6 +11,9 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.media.AudioManager;
@@ -113,21 +116,25 @@ public class MainActivityTest {
         assertEquals(View.GONE, find(root, TextView.class, "The Clash").getVisibility());
     }
 
-    @Test public void scannenFuehrtErstDurchDieEinrichtung() throws Exception {
+    @Test public void scannenFragtErstNachDerErlaubnis() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
-        ShadowSettings.setCanDrawOverlays(true);
+        ShadowSettings.setCanDrawOverlays(false);
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         TextView scan = find(a.getWindow().getDecorView(), TextView.class, "Karte scannen");
         scan.performClick();
         assertEquals(null, shadowOf(a).getNextStartedActivity());
-        assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
-        Tapper.instance = Robolectric.setupService(Tapper.class);
-        try {
-            scan.performClick();
-            assertEquals(ScanActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
-        } finally {
-            Tapper.instance = null;
-        }
+        ShadowSettings.setCanDrawOverlays(true);
+        scan.performClick();
+        assertEquals(ScanActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+    }
+
+    /** Play Protect blockiert Apps von außerhalb des Play Stores, die solche Rechte anmelden. */
+    @Test public void keineRechteDiePlayProtectBlockiert() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        PackageInfo i = app.getPackageManager().getPackageInfo(app.getPackageName(),
+                PackageManager.GET_SERVICES | PackageManager.GET_PERMISSIONS);
+        if (i.services != null) for (ServiceInfo s : i.services) assertFalse(String.valueOf(s.permission).startsWith("android.permission.BIND_"));
+        for (String p : i.requestedPermissions) assertFalse(p, p.contains("SMS"));
     }
 
     @Test public void ersterStartFragtNachDemDienstUndNimmtSonstQobuz() throws Exception {
@@ -137,7 +144,7 @@ public class MainActivityTest {
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         assertEquals(2, shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getItems().length);
         assertEquals(View.VISIBLE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
-        assertEquals(View.GONE, find(root, TextView.class, "Automatik einrichten").getVisibility());
+        assertEquals(View.GONE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
         shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1);
         shadowOf(Looper.getMainLooper()).idle();
         assertTrue(find(root, TextView.class, "Spotify gewählt") != null);
@@ -164,31 +171,12 @@ public class MainActivityTest {
         }
     }
 
-    @Test public void mitBedienungshilfeWirdInSpotifyGesucht() throws Exception {
-        Application app = RuntimeEnvironment.getApplication();
-        installSpotify(app, true);
-        IntentFilter f = new IntentFilter(Intent.ACTION_VIEW);
-        f.addCategory(Intent.CATEGORY_DEFAULT);
-        f.addDataScheme("spotify");
-        shadowOf(app.getPackageManager()).addIntentFilterForActivity(
-                new ComponentName("com.spotify.music", "com.spotify.music.Main"), f);
-        ShadowSettings.setCanDrawOverlays(true);
-        Tapper.instance = Robolectric.setupService(Tapper.class);
-        try {
-            MainActivity a = open("https://www.hitstergame.com/de/00276");
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
-            assertEquals("spotify:search:Dolly%20Parton%20Jolene", shadowOf(a).getNextStartedActivity().getDataString());
-        } finally {
-            Tapper.instance = null;
-        }
-    }
-
     @Test public void spotifyGewaehltOhneQobuzHinweise() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "Spotify gewählt") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
-        assertEquals(View.VISIBLE, find(root, TextView.class, "noch 2 Schritte").getVisibility());
+        assertEquals(View.VISIBLE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
     }
 
     @Test public void startetDerSongNichtKommtEineMeldung() throws Exception {
@@ -199,7 +187,6 @@ public class MainActivityTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
         }
         assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht gestartet") != null);
-        assertEquals(View.VISIBLE, find(a.getWindow().getDecorView(), TextView.class, "Diagnose kopieren").getVisibility());
     }
 
     @Test public void ohneAutomatikKommtErstEineWarnung() throws Exception {

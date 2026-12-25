@@ -90,14 +90,12 @@ public class MainActivity extends ComponentActivity {
     private final Runnable comeBack = this::comeBack;
     private Runnable external; // laufender Startversuch in einer fremden App
     private boolean externalStarted;
-    private String diagnosis; // Bildschirm der Musik-App beim letzten Fehlschlag
     private boolean webLoaded;
     private boolean loginNeeded;
     private String hint;
     private final List<Service> offered = new ArrayList<>();
     private Button openQobuz;
     private Button setup;
-    private Button diagnose;
     private String pending; // Auftrag, der auf das Laden wartet
 
     private final ActivityResultLauncher<ScanOptions> scanner =
@@ -215,8 +213,8 @@ public class MainActivity extends ComponentActivity {
         box.addView(status);
         box.addView(solution);
         Button scan = button("Karte scannen", v -> {
-            // Ohne die beiden Erlaubnisse würde die Karte erkannt, aber kein Song starten
-            if (missingSteps() > 0) setUp(true);
+            // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
+            if (missingSteps() > 0) askForCurtain();
             else if (service.pkg == null && loginNeeded) {
                 showGame(false);
                 Toast.makeText(this, "Melde dich einmal bei Qobuz an und tippe dann unten auf „Zum Spiel“.", Toast.LENGTH_LONG).show();
@@ -243,9 +241,8 @@ public class MainActivity extends ComponentActivity {
         box.addView(playPause, new LinearLayout.LayoutParams(-1, -2));
         box.addView(reveal, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
-        setup = button("Automatik einrichten", v -> setUp(false));
-        diagnose = button("Diagnose kopieren", v -> copy(diagnosis));
-        for (Button b : new Button[] {openQobuz, setup, diagnose}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
+        setup = button("Titel verdecken erlauben", v -> askForCurtain());
+        for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
 
@@ -395,7 +392,7 @@ public class MainActivity extends ComponentActivity {
         } catch (IllegalArgumentException ignored) { }
         service = saved != null && offered.contains(saved) ? saved : Service.QOBUZ_WEB;
         String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label;
+        for (int i = 0; i < names.length; i++) names[i] = "♫ " + label(offered.get(i));
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
@@ -403,9 +400,13 @@ public class MainActivity extends ComponentActivity {
         showService();
     }
 
+    private String label(Service s) {
+        return s.startsItself(this) ? s.label : s.label + " – Play von Hand";
+    }
+
     private void askForService() {
         String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = offered.get(i).label;
+        for (int i = 0; i < names.length; i++) names[i] = label(offered.get(i));
         new AlertDialog.Builder(this)
                 .setTitle("Womit möchtest du die Songs abspielen?")
                 .setItems(names, (d, i) -> {
@@ -424,7 +425,6 @@ public class MainActivity extends ComponentActivity {
         showSolution(false);
         reveal.setEnabled(false);
         playPause.setEnabled(false);
-        diagnosis = null;
         status.setText("");
         showService();
     }
@@ -435,8 +435,6 @@ public class MainActivity extends ComponentActivity {
         int missing = missingSteps();
         openQobuz.setVisibility(web ? View.VISIBLE : View.GONE);
         setup.setVisibility(missing > 0 ? View.VISIBLE : View.GONE);
-        setup.setText("Automatik einrichten (noch " + missing + (missing == 1 ? " Schritt)" : " Schritte)"));
-        diagnose.setVisibility(!web && diagnosis != null ? View.VISIBLE : View.GONE);
         if (web && !webLoaded) {
             webLoaded = true;
             this.web.loadUrl(HOME);
@@ -444,29 +442,13 @@ public class MainActivity extends ComponentActivity {
         // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
         hint = web ? "Einmalig: „Qobuz öffnen“ und dort anmelden. Danach eine Karte scannen."
-                : missing > 0 ? service.label + " gewählt. Richte einmalig die Automatik ein, dann startet jeder Song von selbst."
+                : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Verdecken, dann scanne eine Karte."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
     }
 
     private int missingSteps() {
-        return service.pkg == null ? 0 : (Settings.canDrawOverlays(this) ? 0 : 1) + (Tapper.instance != null ? 0 : 1);
-    }
-
-    private void setUp(boolean wantsToScan) {
-        if (!Settings.canDrawOverlays(this)) askForCurtain();
-        else new AlertDialog.Builder(this)
-                .setTitle("Automatisch auf Play tippen")
-                .setMessage("Schalte in der nächsten Liste „Kartendreher: Song antippen“ ein (manchmal unter „Installierte Apps“). "
-                        + "Damit liest der Kartendreher beim Starten eines Songs den Bildschirm deiner Musik-App und tippt den richtigen Song an. "
-                        + "Er speichert und verschickt nichts.\n\n"
-                        + "Ist der Eintrag grau oder gesperrt: Handy-Einstellungen → Apps → Kartendreher → Menü ⋮ oben rechts → "
-                        + "„Eingeschränkte Einstellungen zulassen“, dann noch einmal hierher.")
-                .setPositiveButton("Weiter", (d, w) -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
-                .setNeutralButton("App-Einstellungen", (d, w) -> launch(new Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                .setNegativeButton(wantsToScan ? "Ohne scannen" : "Abbrechen", wantsToScan ? (d, w) -> scan() : null)
-                .show();
+        return service.pkg == null || !service.startsItself(this) || Settings.canDrawOverlays(this) ? 0 : 1;
     }
 
     private void copy(String text) {
@@ -499,11 +481,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void playExternal(String artist, String title) {
-        Intent search = Tapper.instance == null ? null : service.appSearch(this, artist, title);
-        boolean command = service.startsItself(this);
-        if (search == null && !command) {
-            status.setText(service.label + " startet noch nicht von selbst. "
-                    + (Tapper.instance == null ? "Tippe auf „Automatik einrichten“." : "Du musst dort selbst auf Play tippen."));
+        if (!service.startsItself(this)) {
+            status.setText(service.label + " startet nicht von selbst. Du musst dort selbst auf Play tippen.");
             new AlertDialog.Builder(this)
                     .setMessage("Es öffnet sich die Suche bei " + service.label + ". Dort ist der Titel zu sehen.")
                     .setPositiveButton("Suche öffnen", (d, w) -> launch(service.searchIntent(this, artist, title)))
@@ -518,46 +497,26 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         status.setText("Song wird gestartet …");
-        diagnosis = null;
         showCurtain();
-        external = new Attempt(artist, title, search, command);
+        external = new Attempt(artist, title);
         handler.post(external);
     }
 
-    /**
-     * Startet den Song in der Musik-App: am liebsten über deren Suche und Antippen (dann stimmt der Song sicher),
-     * sonst mit Androids Befehl „Spiel dieses Lied“.
-     */
+    /** Startet den Song in der Musik-App mit Androids Befehl „Spiel dieses Lied“. */
     private final class Attempt implements Runnable {
-        private static final int STEP = 400;
         private final String artist;
         private final String title;
-        private final Intent search;
-        private final boolean command;
         private final long begin = SystemClock.uptimeMillis();
         private long launched; // 0 = noch nicht geöffnet
-        private boolean tapping;
-        private int taps;
-        private long lastTap;
         private int heard;
 
-        Attempt(String artist, String title, Intent search, boolean command) {
+        Attempt(String artist, String title) {
             this.artist = artist;
             this.title = title;
-            this.search = search;
-            this.command = command;
         }
 
         @Override public void run() {
-            if (step()) handler.postDelayed(this, STEP);
-        }
-
-        private boolean open(Intent i, long now) {
-            launched = now;
-            externalStarted = true;
-            if (launch(i)) return true;
-            endExternal("Die App ließ sich nicht öffnen.");
-            return false;
+            if (step()) handler.postDelayed(this, 400);
         }
 
         private boolean step() {
@@ -565,8 +524,11 @@ public class MainActivity extends ComponentActivity {
             if (launched == 0) {
                 // Erst wenn der alte Song verstummt ist, lässt sich der neue erkennen
                 if (audio.isMusicActive() && now - begin < 3000) return true;
-                tapping = search != null;
-                return open(tapping ? search : service.playIntent(artist, title), now);
+                launched = now;
+                externalStarted = true;
+                if (launch(service.playIntent(artist, title))) return true;
+                endExternal("Die App ließ sich nicht öffnen.");
+                return false;
             }
             if (audio.isMusicActive()) {
                 if (++heard < 3) return true;
@@ -574,26 +536,8 @@ public class MainActivity extends ComponentActivity {
                 return false;
             }
             heard = 0;
-            Tapper tapper = Tapper.instance;
-            if (tapping && tapper != null && now - launched > 1200 && now - lastTap > 3500 && taps < 4) {
-                boolean hit = taps == 2 ? tapper.tapPlay(service.pkg) || tapper.tapSong(service.pkg, artist, title)
-                        : tapper.tapSong(service.pkg, artist, title);
-                if (hit) {
-                    taps++;
-                    lastTap = now;
-                }
-            }
-            if (now - launched < (tapping ? 18000 : 12000)) return true;
-            diagnosis = service.label + ", Antippen " + (tapping ? taps + "×" : "aus") + ", Spielbefehl " + command
-                    + ", Android " + android.os.Build.VERSION.SDK_INT + ", gesucht: " + Service.query(artist, title) + "\n"
-                    + (tapper == null ? "Bedienungshilfe aus" : tapper.describe(service.pkg));
-            if (tapping && command) {
-                tapping = false;
-                return open(service.playIntent(artist, title), now);
-            }
-            endExternal(tapper == null
-                    ? "Der Song ist nicht gestartet. Tippe auf „Automatik einrichten“, damit ich dort auf Play drücken kann."
-                    : "Der Song ist nicht gestartet. Mit „Diagnose kopieren“ lässt sich die Ursache finden.");
+            if (now - launched < 15000) return true;
+            endExternal(service.label + " hat den Song nicht gestartet. Wähle am besten „" + Service.QOBUZ_WEB.label + "“.");
             return false;
         }
     }
