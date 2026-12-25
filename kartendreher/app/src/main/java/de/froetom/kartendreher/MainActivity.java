@@ -83,6 +83,7 @@ public class MainActivity extends ComponentActivity {
     private Button playPause;
     private Button reveal;
     private final Map<String, JSONArray> cards = new HashMap<>(); // "de-aaaa0012/237"
+    private final Map<String, JSONArray> songs = new HashMap<>(); // Karte → [Ausgabe, Nummer, iTunes-Nummer, Hörprobe]
     private String driver;
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
@@ -127,11 +128,8 @@ public class MainActivity extends ComponentActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
             driver = asset("match.js") + "\n" + asset("driver.js");
-            JSONArray all = new JSONArray(asset("karten.json"));
-            for (int i = 0; i < all.length(); i++) {
-                JSONArray c = all.getJSONArray(i);
-                cards.put(c.getString(0) + "/" + c.getInt(1), c);
-            }
+            read("karten.json", cards);
+            read("lieder.json", songs);
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -410,8 +408,13 @@ public class MainActivity extends ComponentActivity {
 
     private void startClip() {
         show(playPause, false);
-        status.setText("Song wird gesucht …");
-        clip.play(card.optString(2), card.optString(3), new Clip.Listener() {
+        JSONArray song = songs.get(card.optString(0) + "/" + card.optInt(1));
+        if (song == null) {
+            status.setText("Dieses Lied gibt es nicht als Hörprobe. Lege die Karte zur Seite und nimm eine andere.");
+            return;
+        }
+        status.setText("Song wird geladen …");
+        clip.play(song.optLong(2), song.optString(3), new Clip.Listener() {
             @Override public void started() { showClip(); }
             @Override public void failed(String message) {
                 status.setText(message);
@@ -774,6 +777,14 @@ public class MainActivity extends ComponentActivity {
             } catch (JSONException ignored) { }
             copy(t);
         });
+    }
+
+    private void read(String name, Map<String, JSONArray> into) throws IOException, JSONException {
+        JSONArray all = new JSONArray(asset(name));
+        for (int i = 0; i < all.length(); i++) {
+            JSONArray c = all.getJSONArray(i);
+            into.put(c.getString(0) + "/" + c.getInt(1), c);
+        }
     }
 
     private String asset(String name) throws IOException {

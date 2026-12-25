@@ -57,7 +57,7 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:5px;padding:0 6px}#k
 <form id="form"><label><span>Oder Kartennummer</span><input id="number" inputmode="numeric" autocomplete="off"></label><button>Los</button></form>
 </div>
 <p id="keys">Tasten: <kbd>S</kbd> live scannen, <kbd>A</kbd> auflösen, <kbd>Z</kbd> Zufallskarte</p>
-<small>Kartenlisten von elf deutschen Ausgaben nach songseeker-hitster-playlists von Andreas Gruber (MIT-Lizenz). Inoffizielles Fanprojekt, nicht mit Hitster oder den Musikdiensten verbunden. Hörproben (etwa 30 Sekunden) aus der iTunes-Suche von Apple. Bei allen anderen Diensten sieht den Titel, wer den Song startet.</small>
+<small>Kartenlisten von elf deutschen Ausgaben nach songseeker-hitster-playlists von Andreas Gruber (MIT-Lizenz). Inoffizielles Fanprojekt, nicht mit Hitster oder den Musikdiensten verbunden. Hörproben (etwa 30 Sekunden) aus dem iTunes-Angebot von Apple. Bei allen anderen Diensten sieht den Titel, wer den Song startet.</small>
 </main>
 <script src="jsQR.js"></script>
 <script src="match.js"></script>
@@ -97,45 +97,37 @@ const query = (c) => __kdMatch.query(c[0], c[1]);
 
 // ---------- Hörprobe ----------
 const audio = new Audio();
-let clip = null, run = 0; // clip: {url, link} des laufenden Songs
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-async function hits(term) {
-  // Apple weist einzelne Anfragen kurz mit 403 ab; kurz warten hilft
-  for (let n = 1; ; n++) {
-    try {
-      const r = await fetch('https://itunes.apple.com/search?country=de&media=music&entity=song&limit=50&term=' + encodeURIComponent(term));
-      if (r.ok) return (await r.json()).results.filter((h) => /^https:/.test(h.previewUrl));
-    } catch {}
-    if (n === 5) throw new Error('offline');
-    await wait(500 * n);
-  }
-}
-async function find([artist, title]) {
-  for (const term of new Set([__kdMatch.query(artist, title), __kdMatch.simple(artist, title)])) {
-    let best = null, top = 0.6;
-    for (const h of await hits(term)) {
-      const s = __kdMatch.score(h.trackName + '\n' + h.artistName, { artist, title });
-      if (s > top + 1e-9) { top = s; best = h; }
-    }
-    if (best) return { url: best.previewUrl, link: best.trackViewUrl };
-  }
-  return null;
-}
+let clip = null, run = 0; // clip: {id, url} des laufenden Songs
+// Welches Lied zu welcher Karte gehört, steht fest in lieder.json. Gesucht wird beim Spielen nicht.
+const SONGS = {};
+const songs = fetch('lieder.json').then((r) => { if (!r.ok) throw 0; return r.json(); })
+  .then((rows) => { for (const [e, n, id, url] of rows) SONGS[e + '/' + n] = { id, url }; });
+songs.catch(() => {});
 function stopClip() { run++; clip = null; audio.pause(); }
 // Browser erlauben Ton erst nach einem Tippen: das Audio-Element dabei mit Stille freischalten
 let unlocked = false;
 const SILENCE = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
 addEventListener('click', () => { if (!unlocked) { unlocked = true; audio.src = SILENCE; audio.play().catch(() => { unlocked = false; }); } }, true);
-async function playClip(card) {
+async function playClip() {
   stopClip();
-  const mine = run;
-  say('Song wird gesucht …');
-  let found;
-  try { found = await find(card); } catch { if (mine === run) say('Keine Verbindung zur Musiksuche. Prüfe das Internet und versuche es noch einmal.'); return; }
+  const mine = run, key = current;
+  say('Song wird geladen …');
+  try { await songs; } catch { return say('Die Liederliste ließ sich nicht laden. Bitte die Seite neu öffnen.'); }
   if (mine !== run) return; // inzwischen ist eine andere Karte dran
-  if (!found) return say('Zu diesem Song gibt es keine Hörprobe. Nimm eine andere Karte.');
-  clip = found; audio.src = clip.url; render();
-  try { await audio.play(); } catch { if (mine === run) say('Tippe auf „Abspielen“.'); }
+  const song = SONGS[key];
+  if (!song) return say('Dieses Lied gibt es nicht als Hörprobe. Lege die Karte zur Seite und nimm eine andere.');
+  clip = song; audio.src = song.url; render();
+  try { await audio.play(); } catch (e) {
+    if (mine !== run) return;
+    if (e.name === 'NotAllowedError') return say('Tippe auf „Abspielen“.');
+    try { // gespeicherte Adresse geht nicht (mehr): die aktuelle zum selben Lied holen
+      const r = await fetch('https://itunes.apple.com/lookup?country=de&id=' + song.id);
+      const url = (await r.json()).results[0].previewUrl;
+      if (mine !== run) return;
+      audio.src = url;
+      await audio.play();
+    } catch { if (mine === run) say('Das Lied lädt gerade nicht. Tippe auf „Abspielen“, um es noch einmal zu versuchen.'); }
+  }
 }
 function showClip() {
   if (!clip) return;
@@ -158,7 +150,7 @@ function render() {
   const own = s === 'clip';
   $('toggle').hidden = !own || !clip; $('open').hidden = $('links').hidden = own;
   $('store').hidden = !revealed || !clip;
-  if (clip && revealed) $('store').href = clip.link; else $('store').removeAttribute('href');
+  if (clip && revealed) $('store').href = 'https://music.apple.com/de/song/' + clip.id; else $('store').removeAttribute('href');
   $('open').href = own ? '#' : SERVICES[s][1] + q;
   $('open').textContent = 'Song in ' + SERVICES[s][0] + ' öffnen';
   $('open2').hidden = s !== 'qobuz';
@@ -172,7 +164,7 @@ async function choose(edition, n, text) {
   if (!CARDS[key]) { say('Karte ' + n + ' gibt es in der Ausgabe „' + EDITIONS[edition] + '“ nicht.'); return; }
   current = key; revealed = false; $('disc').classList.remove('spin'); $('edition').value = edition;
   stopClip();
-  if ($('service').value === 'clip') { render(); playClip(CARDS[key]); return; }
+  if ($('service').value === 'clip') { render(); playClip(); return; }
   say((text || 'Karte erkannt') + ' (' + EDITIONS[edition] + '). Song öffnen, abspielen, raten.'); render();
 }
 function gotCode(text) {
@@ -191,7 +183,7 @@ function read(src, w, h, max) {
   const r = window.jsQR && jsQR(d.data, d.width, d.height); // liest auch helle Codes auf dunklem Grund
   return r && r.data;
 }
-$('toggle').onclick = () => { if (audio.paused) audio.play().catch(() => say('Der Song ließ sich nicht abspielen.')); else audio.pause(); };
+$('toggle').onclick = () => { if (audio.paused) (audio.error ? playClip() : audio.play().catch(() => say('Der Song ließ sich nicht abspielen.'))); else audio.pause(); };
 $('photo').onchange = async (e) => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
@@ -230,7 +222,7 @@ $('random').onclick = async () => {
 };
 for (const [k, [name]] of Object.entries(SERVICES)) $('service').add(new Option(name, k));
 try { const s = localStorage.getItem('dienst'); if (SERVICES[s]) $('service').value = s; } catch {}
-$('service').onchange = () => { try { localStorage.setItem('dienst', $('service').value); } catch {} stopClip(); $('disc').classList.remove('spin'); if (CARDS[current]) { if ($('service').value === 'clip') playClip(CARDS[current]); else say('Song öffnen, abspielen, raten.'); } render(); };
+$('service').onchange = () => { try { localStorage.setItem('dienst', $('service').value); } catch {} stopClip(); $('disc').classList.remove('spin'); if (CARDS[current]) { if ($('service').value === 'clip') playClip(); else say('Song öffnen, abspielen, raten.'); } render(); };
 for (const [k, name] of Object.entries(EDITIONS)) $('edition').add(new Option(name, k));
 $('form').onsubmit = (e) => { e.preventDefault(); const n = parseInt($('number').value, 10); if (n) { $('number').value = ''; choose($('edition').value, n); } else say('Bitte eine Kartennummer eingeben.'); };
 // Platte dreht sich, sobald der Song im Musikdienst geöffnet wurde

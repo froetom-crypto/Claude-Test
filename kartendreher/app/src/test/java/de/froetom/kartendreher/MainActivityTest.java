@@ -43,6 +43,8 @@ import org.robolectric.shadows.util.DataSource;
 
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -92,22 +94,41 @@ public class MainActivityTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", service).commit();
     }
 
-    private static final String JOLENE = "{\"results\":[{\"artistName\":\"Karaoke Star\",\"trackName\":\"Jolene (Karaoke)\",\"previewUrl\":\"https://a.test/falsch\"},"
-            + "{\"artistName\":\"Dolly Parton\",\"trackName\":\"Jolene\",\"previewUrl\":\"https://a.test/richtig\"}]}";
+    /** Adresse der Hörprobe zu „Jolene“ (Karte de/276) aus der festen Zuordnung. */
+    private static String jolene() {
+        try {
+            for (String line : Files.readAllLines(Paths.get("src/main/assets/lieder.json"))) {
+                if (line.startsWith("[\"de\",276,")) return line.replaceAll(".*\"(https://[^\"]+)\".*", "$1");
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        throw new IllegalStateException("Karte 276 fehlt");
+    }
 
     @Test public void hoerprobeStartetVonSelbstUndBleibtVerdeckt() {
-        List<String> asked = new ArrayList<>();
-        Clip.worker = Runnable::run;
-        Clip.http = url -> { asked.add(url); return JOLENE; };
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("https://a.test/richtig"), new ShadowMediaPlayer.MediaInfo(30000, 5));
+        fakeClips();
         View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
-        assertTrue(asked.get(0).endsWith("term=Dolly%20Parton%20Jolene"));
         assertTrue(find(root, TextView.class, "Song läuft") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
         find(root, TextView.class, "Pause").performClick();
         assertTrue(find(root, TextView.class, "Raten!") != null);
         find(root, TextView.class, "Abspielen").performClick();
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+    }
+
+    /** Apple ändert Adressen: Dann gilt die aktuelle zum selben Lied. */
+    @Test public void veralteteAdresseWirdErneuert() {
+        volume(5);
+        List<String> asked = new ArrayList<>();
+        Clip.worker = Runnable::run;
+        Clip.http = url -> { asked.add(url); return "{\"results\":[{\"previewUrl\":\"https://a.test/neu\"}]}"; };
+        ShadowMediaPlayer.addException(DataSource.toDataSource(jolene()), new IOException("404"));
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("https://a.test/neu"), new ShadowMediaPlayer.MediaInfo(30000, 5));
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertTrue(asked.get(0).contains("/lookup?country=de&id="));
         assertTrue(find(root, TextView.class, "Song läuft") != null);
     }
 
@@ -126,8 +147,8 @@ public class MainActivityTest {
     private static void fakeClips() {
         volume(5);
         Clip.worker = Runnable::run;
-        Clip.http = url -> JOLENE;
-        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("https://a.test/richtig"), new ShadowMediaPlayer.MediaInfo(30000, 5));
+        Clip.http = url -> { throw new IOException("offline"); };
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(jolene()), new ShadowMediaPlayer.MediaInfo(30000, 5));
     }
 
     @Test public void frueherGewaehlteQobuzAppWirdZurHoerprobe() {
@@ -167,9 +188,11 @@ public class MainActivityTest {
     @Test public void ohneInternetKommtEineMeldung() {
         Clip.worker = Runnable::run;
         Clip.http = url -> { throw new IOException("offline"); };
+        ShadowMediaPlayer.addException(DataSource.toDataSource(jolene()), new IOException("offline"));
         View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
-        assertTrue(find(root, TextView.class, "Keine Verbindung") != null);
+        assertTrue(find(root, TextView.class, "lädt gerade nicht") != null);
+        ShadowMediaPlayer.resetStaticState();
         fakeClips();
         find(root, TextView.class, "Noch einmal versuchen").performClick();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));

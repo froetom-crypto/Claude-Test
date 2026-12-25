@@ -42,7 +42,13 @@ enum Service {
                 .putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Media.ENTRY_CONTENT_TYPE)
                 .putExtra(MediaStore.EXTRA_MEDIA_ARTIST, artist)
                 .putExtra(MediaStore.EXTRA_MEDIA_TITLE, title)
-                .putExtra(SearchManager.QUERY, Match.query(artist, title))
+                .putExtra(SearchManager.QUERY, query(artist, title))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    }
+
+    /** Suchtext ohne Zusätze wie „- 2019 Remaster“ und „(feat. X)“. */
+    static String query(String artist, String title) {
+        return (artist + " " + title.replaceAll("\\s+-\\s+.*$", "").replaceAll("(?i)[(\\[](feat|ft)\\.?[^)\\]]*[)\\]]", ""))
+                .replaceAll("[()\\[\\]\"/]", " ").replaceAll("\\s+", " ").trim();
     }
 }
