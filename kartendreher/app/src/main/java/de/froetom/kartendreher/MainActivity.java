@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -65,6 +66,8 @@ public class MainActivity extends ComponentActivity {
     private String driver;
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
+    private boolean pageReady; // Webplayer geladen?
+    private String pending; // Auftrag, der auf das Laden wartet
 
     private final ActivityResultLauncher<ScanOptions> scanner =
             registerForActivityResult(new ScanContract(), r -> {
@@ -104,6 +107,19 @@ public class MainActivity extends ComponentActivity {
             }
         });
         web.loadUrl(HOME);
+        if (state == null) openCard(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openCard(intent);
+    }
+
+    /** Karte wurde mit der Handykamera gescannt und als Link geöffnet. */
+    private void openCard(Intent intent) {
+        if (!Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getDataString() == null) return;
+        showGame(true);
+        onScanned(intent.getDataString());
     }
 
     @Override protected void onStart() {
@@ -227,6 +243,8 @@ public class MainActivity extends ComponentActivity {
 
     private void onScanned(String content) {
         card = null;
+        pending = null;
+        js("window.__kd && __kd.stop()", null);
         solution.setVisibility(View.INVISIBLE);
         reveal.setEnabled(false);
         playPause.setEnabled(false);
@@ -244,8 +262,15 @@ public class MainActivity extends ComponentActivity {
         solution.setText(card.optString(2) + "\n" + card.optString(3) + "\n" + card.optString(4));
         reveal.setEnabled(true);
         status.setText("Song wird gesucht …");
-        js(driver + "\n;__kd.play(" + JSONObject.quote(card.optString(2)) + ","
-                + JSONObject.quote(card.optString(3)) + ")", null);
+        pending = "__kd.play(" + JSONObject.quote(card.optString(2)) + ","
+                + JSONObject.quote(card.optString(3)) + ")";
+        startPending();
+    }
+
+    private void startPending() {
+        if (!pageReady || pending == null) return;
+        js(driver + "\n;" + pending, null);
+        pending = null;
     }
 
     private void showStatus(String raw) {
@@ -302,7 +327,11 @@ public class MainActivity extends ComponentActivity {
                 return !"https".equals(r.getUrl().getScheme()); // keine App-Links, kein http
             }
             @Override public void onPageFinished(WebView v, String url) {
-                if (url.startsWith(HOME)) js(driver, null);
+                if (url.startsWith(HOME)) {
+                    js(driver, null);
+                    pageReady = true;
+                    startPending();
+                }
                 CookieManager.getInstance().flush();
             }
         });
