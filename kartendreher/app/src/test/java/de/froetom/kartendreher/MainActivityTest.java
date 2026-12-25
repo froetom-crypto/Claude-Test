@@ -285,7 +285,7 @@ public class MainActivityTest {
     @Test public void ersterStartIstSofortSpielbereit() {
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         assertEquals(null, ShadowAlertDialog.getLatestAlertDialog());
-        assertTrue(find(root, TextView.class, "Der Song startet von selbst") != null);
+        assertTrue(find(root, TextView.class, "zieh eine Zufallskarte") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
         assertEquals(View.GONE, find(root, TextView.class, "Auflösen").getVisibility());
         assertEquals(View.GONE, find(root, TextView.class, "Pause").getVisibility());
@@ -333,7 +333,7 @@ public class MainActivityTest {
     @Test public void appOhneAbspielbefehlWirdNichtAngeboten() throws Exception {
         installDeezer(RuntimeEnvironment.getApplication(), false);
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-        assertTrue(find(root, TextView.class, "startet von selbst") != null);
+        assertTrue(find(root, TextView.class, "Zufallskarte") != null);
     }
 
     @Test public void unbekannteAusgabe() {
@@ -344,7 +344,7 @@ public class MainActivityTest {
     @Test public void anleitungHatKapitelMitBildernUndVideo() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         JSONArray chapters = HelpActivity.chapters(app);
-        assertEquals(5, chapters.length());
+        assertEquals(6, chapters.length());
         for (int i = 0; i < chapters.length(); i++) {
             HelpActivity a = Robolectric.buildActivity(HelpActivity.class,
                     new Intent(app, HelpActivity.class).putExtra(HelpActivity.CHAPTER, i)).setup().get();
@@ -371,5 +371,50 @@ public class MainActivityTest {
             assertTrue(s.toString(), s.getLong(2) > 0 && s.getString(3).startsWith("https://audio-ssl.itunes.apple.com/"));
         }
         assertTrue("Karten ohne Lied: " + known, known.size() <= 20);
+    }
+
+    @Test public void zufallskarteKommtAusSpielUndErweiterungOhneWiederholung() throws Exception {
+        java.util.Set<String> songs = new java.util.HashSet<>();
+        JSONArray all = new JSONArray(new String(Files.readAllBytes(Paths.get("src/main/assets/lieder.json")), "UTF-8"));
+        for (int i = 0; i < all.length(); i++) songs.add(all.getJSONArray(i).getString(0) + "/" + all.getJSONArray(i).getInt(1));
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        Deck deck = new Deck(prefs);
+        deck.choose("de-aaaa0039", java.util.Collections.singleton("de-aaaa0042"));
+        assertEquals("Rock + Christmas", new Deck(prefs).label());
+        java.util.Set<String> drawn = new java.util.HashSet<>();
+        for (int i = 0; i < 308 + 153; i++) assertTrue(drawn.add(deck.draw(songs)));
+        for (String k : drawn) assertTrue(k, k.startsWith("de-aaaa0039/") || k.startsWith("de-aaaa0042/"));
+        assertTrue(drawn.contains(deck.draw(songs))); // alle dran gewesen: von vorn
+        for (String game : Deck.GAMES.keySet()) {
+            deck.choose(game, java.util.Collections.emptySet());
+            assertTrue(deck.draw(songs).startsWith(game + "/"));
+        }
+        deck.choose(Deck.ALL, java.util.Collections.emptySet());
+        java.util.Set<String> editions = new java.util.HashSet<>();
+        for (int i = 0; i < 2000; i++) editions.add(deck.draw(songs).split("/")[0]);
+        assertEquals(11, editions.size());
+    }
+
+    @Test public void zufallsknopfSpieltVerdecktUndAuswahlWirdGemerkt() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 5));
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        find(root, TextView.class, "Original").performClick();
+        android.app.AlertDialog dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        View list = dialog.getWindow().getDecorView();
+        find(list, TextView.class, "nur Erweiterungen").performClick();
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        assertTrue("ohne Auswahl bleibt das Fenster offen", dialog.isShowing());
+        find(list, TextView.class, "Christmas").performClick();
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertFalse(dialog.isShowing());
+        assertTrue(find(root, TextView.class, "Christmas") != null);
+        find(root, android.widget.Button.class, "Zufallskarte").performClick();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+        find(root, TextView.class, "Auflösen").performClick();
+        assertTrue(find(root, SongCard.class, null).open());
     }
 }

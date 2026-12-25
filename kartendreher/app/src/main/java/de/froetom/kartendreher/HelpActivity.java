@@ -35,7 +35,7 @@ import java.io.InputStream;
 public class HelpActivity extends Activity {
     static final String CHAPTER = "chapter";
     static final String VIDEO = "video";
-    private static final int[] VIDEOS = {R.raw.kapitel1, R.raw.kapitel2, R.raw.kapitel3, R.raw.kapitel4, R.raw.kapitel5};
+    private static final int[] VIDEOS = {R.raw.kapitel1, R.raw.kapitel2, R.raw.kapitel3, R.raw.kapitel4, R.raw.kapitel5, R.raw.kapitel6};
     private VideoView video;
     private int position;
 

@@ -59,6 +59,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import android.text.TextUtils;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.ScrollView;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +92,8 @@ public class MainActivity extends ComponentActivity {
     private final Map<String, JSONArray> cards = new HashMap<>(); // "de-aaaa0012/237"
     private final Map<String, JSONArray> songs = new HashMap<>(); // Karte → [Ausgabe, Nummer, iTunes-Nummer, Hörprobe]
     private String driver;
+    private Deck deck;
+    private Button edition;
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
     private boolean pageReady; // Webplayer geladen?
@@ -131,6 +142,7 @@ public class MainActivity extends ComponentActivity {
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
+        deck = new Deck(getSharedPreferences("app", MODE_PRIVATE));
         audio = getSystemService(AudioManager.class);
         setVolumeControlStream(AudioManager.STREAM_MUSIC); // Lautstärketasten regeln immer die Musik
         FrameLayout root = new FrameLayout(this);
@@ -217,11 +229,22 @@ public class MainActivity extends ComponentActivity {
         status = text(20);
         status.setPadding(0, dp(16), 0, dp(16));
         box.addView(status);
+        // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
         Button scan = button("Karte scannen", v -> {
-            // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
             if (missingSteps() > 0) askForCurtain();
             else scan();
         });
+        Button random = button("Zufallskarte", v -> {
+            if (missingSteps() > 0) askForCurtain();
+            else drawCard();
+        });
+        style(random, Color.TRANSPARENT, SongCard.YELLOW, TEXT);
+        edition = button("", v -> askEdition());
+        style(edition, Color.TRANSPARENT, SongCard.LIME, TEXT);
+        edition.setSingleLine();
+        edition.setMinHeight(dp(56)); // setSingleLine setzt sie zurück
+        edition.setEllipsize(TextUtils.TruncateAt.END);
+        describeEdition();
         style(scan, SongCard.YELLOW, SongCard.PINK, BG);
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
@@ -248,6 +271,7 @@ public class MainActivity extends ComponentActivity {
         style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
         box.addView(row(playPause, reveal));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(row(random, edition));
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.addView(services, new LinearLayout.LayoutParams(0, -2, 1));
@@ -262,6 +286,87 @@ public class MainActivity extends ComponentActivity {
     private void showSolution(boolean show) {
         songCard.flip(show);
         reveal.setText(show ? "Verdecken" : "Auflösen");
+    }
+
+    private void describeEdition() {
+        edition.setText(deck.shortLabel());
+        edition.setContentDescription("Zufallskarten aus: " + deck.label() + ". Ändern");
+    }
+
+    /** Ein Spiel wählen und beliebig viele Erweiterungen dazu. */
+    private void askEdition() {
+        LinearLayout list = column();
+        list.setPadding(dp(20), dp(8), dp(20), 0);
+        list.addView(heading("Spiel"));
+        RadioGroup games = new RadioGroup(this);
+        Map<String, String> choices = new LinkedHashMap<>();
+        choices.put(Deck.ALL, "Alles gemischt");
+        choices.putAll(Deck.GAMES);
+        choices.put(Deck.NONE, "Kein Spiel, nur Erweiterungen");
+        for (Map.Entry<String, String> e : choices.entrySet()) {
+            RadioButton b = new RadioButton(this);
+            b.setId(View.generateViewId());
+            option(b, e);
+            games.addView(b, new RadioGroup.LayoutParams(-1, -2));
+            if (e.getKey().equals(deck.game)) games.check(b.getId());
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(games);
+        scroll.setScrollbarFadingEnabled(false);
+        list.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1)); // Erweiterungen bleiben darunter immer sichtbar
+        list.addView(heading("Erweiterungen dazu"));
+        List<CheckBox> extras = new ArrayList<>();
+        for (Map.Entry<String, String> e : Deck.EXTRAS.entrySet()) {
+            CheckBox b = new CheckBox(this);
+            option(b, e);
+            b.setChecked(deck.extras.contains(e.getKey()));
+            extras.add(b);
+            list.addView(b, new LinearLayout.LayoutParams(-1, -2));
+        }
+        RadioGroup.OnCheckedChangeListener extrasUseful = (g, id) -> {
+            boolean all = Deck.ALL.equals(g.findViewById(id).getTag()); // dann sind sie schon dabei
+            for (CheckBox b : extras) {
+                b.setEnabled(!all);
+                b.setAlpha(all ? 0.4f : 1);
+            }
+        };
+        games.setOnCheckedChangeListener(extrasUseful);
+        extrasUseful.onCheckedChanged(games, games.getCheckedRadioButtonId());
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Woraus soll ich ziehen?")
+                .setView(list)
+                .setPositiveButton("Fertig", null)
+                .setNegativeButton("Abbrechen", null)
+                .show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String game = (String) games.findViewById(games.getCheckedRadioButtonId()).getTag();
+            Set<String> chosen = new HashSet<>();
+            for (CheckBox b : extras) if (b.isChecked()) chosen.add((String) b.getTag());
+            if (Deck.NONE.equals(game) && chosen.isEmpty()) {
+                Toast.makeText(this, "Wähle ein Spiel oder eine Erweiterung.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            deck.choose(game, chosen);
+            describeEdition();
+            dialog.dismiss();
+        });
+    }
+
+    private void option(CompoundButton b, Map.Entry<String, String> e) {
+        b.setText(e.getValue());
+        b.setTag(e.getKey());
+        b.setTextSize(18);
+        b.setTextColor(TEXT);
+        b.setMinHeight(dp(48));
+    }
+
+    private TextView heading(String s) {
+        TextView t = text(16);
+        t.setText(s);
+        t.setTextColor(SongCard.YELLOW);
+        t.setGravity(Gravity.START);
+        t.setPadding(0, dp(12), 0, dp(4));
+        return t;
     }
 
     private void askHelp() {
@@ -385,7 +490,12 @@ public class MainActivity extends ComponentActivity {
         scanner.launch(o);
     }
 
-    private void onScanned(String content) {
+    private void drawCard() {
+        reset();
+        play(cards.get(deck.draw(songs.keySet())));
+    }
+
+    private void reset() {
         card = null;
         fallback = null;
         scannedAt = SystemClock.uptimeMillis();
@@ -394,6 +504,10 @@ public class MainActivity extends ComponentActivity {
         showSolution(false);
         show(reveal, false);
         show(playPause, false);
+    }
+
+    private void onScanned(String content) {
+        reset();
         CardCode code = CardCode.parse(content);
         if (code == null) {
             status.setText("Das ist kein Karten-Code.");
@@ -404,7 +518,11 @@ public class MainActivity extends ComponentActivity {
             status.setText("Karte " + code.number + " der Ausgabe „" + code.edition + "“ ist nicht in der Liste.");
             return;
         }
-        card = found;
+        play(found);
+    }
+
+    private void play(JSONArray next) {
+        card = next;
         songCard.set(card.optString(2), card.optString(3), card.optString(4), card.optInt(1));
         show(reveal, true);
         status.setText("Song wird gesucht …");
@@ -507,7 +625,7 @@ public class MainActivity extends ComponentActivity {
         playPause.setText(playing ? "Pause" : "Abspielen");
         boolean mute = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
         status.setText(playing && mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste."
-                : !playing ? (songCard.open() ? "Scanne die nächste Karte." : "Raten! Danach „Auflösen“ antippen.")
+                : !playing ? (songCard.open() ? "Bereit für die nächste Karte?" : "Raten! Danach „Auflösen“ antippen.")
                 : fallback == null ? "♪ Song läuft" : "♪ Hörprobe läuft\n" + fallback);
     }
 
@@ -563,7 +681,7 @@ public class MainActivity extends ComponentActivity {
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
         hint = web ? "Scanne eine Karte. Für ganze Songs vorher „Qobuz öffnen“ und mit E-Mail und Passwort anmelden."
                 : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Verdecken, dann scanne eine Karte."
-                : service == Service.CLIP ? "Scanne eine Karte. Der Song startet von selbst."
+                : service == Service.CLIP ? "Scanne eine Karte oder zieh eine Zufallskarte."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
     }

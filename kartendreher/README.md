@@ -27,6 +27,10 @@ Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songse
 Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`. Neue Ausgaben zusätzlich in `EDITIONS` (`web/index.html`) benennen.
 Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
 
+## Zufallskarte
+
+Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles gemischt oder ein Spiel, dazu beliebige Erweiterungen; `Deck.java`), ohne Wiederholung, bis alle Karten dran waren.
+
 ## Anleitung
 
-Fünf Kapitel als PDF und Video in `anleitung/`. In der App stehen dieselben Kapitel hinter dem Knopf „Anleitung“ (`HelpActivity`, `assets/anleitung/`, `res/raw/kapitel*.mp4`). Installation: Android 14; Samsung-Menüs, Download und Spieltisch sind nachgezeichnet. Sprecherstimme: Supertonic 3 (Stimme 1).
+Sechs Kapitel als PDF und Video in `anleitung/`. In der App stehen dieselben Kapitel hinter dem Knopf „Anleitung“ (`HelpActivity`, `assets/anleitung/`, `res/raw/kapitel*.mp4`). Installation: Android 14; Samsung-Menüs, Download und Spieltisch sind nachgezeichnet. Sprecherstimme: Supertonic 3 (Stimme 1).

@@ -130,32 +130,57 @@
   ]
  },
  {
+  "titel": "Ohne Karten spielen",
+  "schritte": [
+   {
+    "titel": "Auswahl öffnen",
+    "text": "Du hast das Spiel gerade nicht dabei? Tippe auf den grünen Knopf neben „Zufallskarte“.",
+    "bild": "5-1.webp"
+   },
+   {
+    "titel": "Version wählen",
+    "text": "Wähle „Alles gemischt“ oder ein Spiel. Dazu kannst du Erweiterungen ankreuzen. Dann tippe auf „Fertig“.",
+    "bild": "5-2.webp"
+   },
+   {
+    "titel": "Zufallskarte ziehen",
+    "text": "Tippe auf „Zufallskarte“. Das Lied startet sofort. Keine Karte kommt doppelt, bis alle dran waren.",
+    "bild": "5-3.webp"
+   },
+   {
+    "titel": "Jahr raten",
+    "text": "Alle sagen oder notieren ein Jahr. Tippe dann auf „Auflösen“. Wer am nächsten dran ist, bekommt einen Punkt.",
+    "bild": "5-4.webp"
+   }
+  ]
+ },
+ {
   "titel": "Wenn etwas nicht klappt",
   "schritte": [
    {
     "titel": "Kein Ton",
     "text": "Drücke die Lauter-Taste, während das Lied läuft. Schau auch, ob Kopfhörer oder ein Lautsprecher verbunden sind.",
-    "bild": "5-1.webp"
+    "bild": "6-1.webp"
    },
    {
     "titel": "Karte wird nicht erkannt",
     "text": "Sorge für mehr Licht, halte das Handy ruhig und den ganzen Code ins Bild.",
-    "bild": "5-2.webp"
+    "bild": "6-2.webp"
    },
    {
     "titel": "Lied fehlt",
     "text": "Einzelne Lieder gibt es nicht als Hörprobe. Die App sagt es dir dann. Nimm einfach die nächste Karte.",
-    "bild": "5-3.webp"
+    "bild": "6-3.webp"
    },
    {
     "titel": "Neue Version",
     "text": "Installiere eine neue Version einfach über die alte.",
-    "bild": "5-4.webp"
+    "bild": "6-4.webp"
    },
    {
     "titel": "Anleitung in der App",
     "text": "Unter „Anleitung“ findest du alle Kapitel, mit Bildern und als Video.",
-    "bild": "5-5.webp"
+    "bild": "6-5.webp"
    }
   ]
  }
