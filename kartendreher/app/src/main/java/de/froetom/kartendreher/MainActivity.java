@@ -273,7 +273,10 @@ public class MainActivity extends ComponentActivity {
                     showClip();
                 } else startClip();
             } else if (service == Service.QOBUZ_WEB) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
-            else mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
+            else {
+                handler.removeCallbacks(checkBackground); // selbst pausiert ist kein Ausfall
+                mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
+            }
         });
         reveal = button("Auflösen", v -> showSolution(!songCard.open()));
         show(playPause, false);
@@ -325,8 +328,11 @@ public class MainActivity extends ComponentActivity {
         @Override public void changed() {
             if (party == null) return;
             if (party.phase == Party.Phase.TURN && card != null) { // nächste Person: Karte wieder verdecken
-                reset();
-                status.setText("");
+                if (service != Service.CLIP && fallback == null) showSolution(false); // ganzer Song läuft weiter bis zum nächsten Lied
+                else {
+                    reset();
+                    status.setText("");
+                }
             }
             prefs().edit().putString("party", party.save()).apply();
         }
@@ -805,7 +811,7 @@ public class MainActivity extends ComponentActivity {
         service = saved != null && offered.contains(saved) && saved.available(this) ? saved : Service.CLIP;
         for (Service s : Service.values()) if (!offered.contains(s)) offered.add(s); // was nicht geht, ans Ende
         String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
+        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? offered.get(i).isApp() ? " (ganze Songs)" : "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
@@ -945,6 +951,7 @@ public class MainActivity extends ComponentActivity {
             if (audio.isMusicActive()) {
                 if (++heard < 3) return true;
                 endExternal("♪ Song läuft");
+                handler.postDelayed(checkBackground, 4000);
                 return false;
             }
             heard = 0;
@@ -972,6 +979,14 @@ public class MainActivity extends ComponentActivity {
         comeBack();
     }
 
+    /** Ohne Abo verstummen manche Apps, sobald der Kartendreher wieder vorn ist. */
+    private final Runnable checkBackground = () -> {
+        if (!resumed || card == null || fallback != null || audio.isMusicActive()) return;
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
+        externalStarted = false;
+        useClip(service.label + " spielt im Hintergrund nicht weiter. Dafür brauchst du dort meist ein Abo.");
+    };
+
     private void failExternal(String reason) {
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); // falls die App doch noch loslegt
         externalStarted = false;
@@ -992,6 +1007,7 @@ public class MainActivity extends ComponentActivity {
     private void cancelExternal() {
         if (external != null) handler.removeCallbacks(external);
         external = null;
+        handler.removeCallbacks(checkBackground);
         handler.removeCallbacks(comeBack);
         hideCurtain();
     }

@@ -479,4 +479,48 @@ public class MainActivityTest {
         assertTrue(find(party, TextView.class, "Ben ist dran") != null);
         assertFalse(find(root, SongCard.class, null).open());
     }
+
+    /** Karte 500 in Deezer gestartet, Kartendreher wieder vorn. */
+    private static MainActivity deezerRunning(Intent card) throws Exception {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 5));
+        installDeezer(RuntimeEnvironment.getApplication(), true);
+        ShadowSettings.setCanDrawOverlays(true);
+        MainActivity a = Robolectric.buildActivity(MainActivity.class, card).setup().get();
+        if (card.getData() == null) {
+            find(a.getWindow().getDecorView(), TextView.class, "Partie fortsetzen").performClick();
+            ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+        shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        return a;
+    }
+
+    @Test public void verstummtDieAppImHintergrundSpringtDieHoerprobeEin() throws Exception {
+        MainActivity a = deezerRunning(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500")));
+        shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(false);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "spielt im Hintergrund nicht weiter") != null);
+    }
+
+    @Test public void ganzerSongLaeuftWeiterBisZumNaechstenLied() throws Exception {
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+        p.song("de-aaaa0054/500", 1982);
+        p.place(1);
+        p.confirm();
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        MainActivity a = deezerRunning(new Intent());
+        View root = a.getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60));
+        assertTrue("läuft auch nach einer Minute", find(root, TextView.class, "Song läuft") != null);
+        View party = find(root, PartyView.class, null);
+        tap(party, "Auflösen");
+        tap(party, "Weiter: Ben");
+        assertFalse("Karte wieder verdeckt", find(root, SongCard.class, null).open());
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+        assertTrue(find(root, android.widget.Button.class, "Pause").isShown());
+        assertTrue("nicht von selbst pausiert", shadowOf(a.getSystemService(AudioManager.class)).getDispatchedMediaKeyEvents().isEmpty());
+    }
 }
