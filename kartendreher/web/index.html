@@ -2,11 +2,10 @@
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kartendreher</title>
-<meta name="claude:search" content="Begleiter für ein Musik-Kartenspiel: QR-Code einer Karte fotografieren oder scannen, den Song in Qobuz, Spotify, Apple Music oder einem anderen Musikdienst öffnen und danach Interpret, Titel und Jahr aufdecken. Kennt elf deutsche Ausgaben. Eine große Spielkarte mit Schallplatte auf gelbem Grund. Auch: Musikquiz, QR-Scanner, Spielleiter-Hilfe, Kartenscanner.">
+<meta name="claude:search" content="Begleiter für ein Musik-Kartenspiel: QR-Code einer Karte fotografieren oder scannen, den Song in Qobuz, Spotify, Apple Music oder einem anderen Musikdienst öffnen und danach Interpret, Titel und Jahr aufdecken. Kennt elf deutsche Ausgaben. Eine große Spielkarte mit Schallplatte auf dunkelgrünem Grund. Auch: Musikquiz, QR-Scanner, Spielleiter-Hilfe, Kartenscanner.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f4b62f,#3a2503);--ink:light-dark(#21170a,#fff1d2);--card:light-dark(#fff8e8,#573a0b);--act:light-dark(#b3261e,#ff8a70);--on:light-dark(#fff,#2b0b04)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:dark;--bg:#14211f;--ink:#f3eee2;--card:#0a1312;--act:#e8b04a;--on:#14211f;--line:#53655f}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 "Familjen Grotesk",system-ui,sans-serif}
@@ -20,21 +19,25 @@ p{margin:0}
 #title{font-weight:700}
 #side{display:grid;gap:12px;align-content:center}
 #status{font-size:19px;min-height:3em}
-button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;border-radius:14px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;border-radius:14px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
 .main{background:var(--act);border-color:var(--act);color:var(--on);font-size:20px;min-height:64px}
 .row{display:flex;gap:12px}.row>*{flex:1}
 :focus-visible,input:focus-visible+.btn{outline:3px solid var(--ink);outline-offset:3px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 form{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
 label span{display:block;font-size:15px}
-#number,select{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink)}
+#number,select{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 small{font-size:14px}
-@media(min-width:700px){main{grid-template-columns:1fr 1fr;padding-top:36px}h1,small{grid-column:1/-1}}
+.spin{animation:spin 4s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+kbd{font:inherit;border:1px solid var(--line);border-radius:5px;padding:0 6px}#keys{display:none}
+@media(min-width:700px){main{grid-template-columns:1.1fr 1fr;gap:28px;padding-top:32px}h1,small,#keys{grid-column:1/-1}#card{width:min(100%,460px);margin-top:0}}
+@media(min-width:700px) and (hover:hover){#keys{display:block;font-size:15px}}
 </style></head><body>
 <main>
 <h1>Kartendreher</h1>
 <div id="card">
-<svg id="disc" viewBox="0 0 200 200" role="img" aria-label="Verdeckte Karte mit Schallplatte"><circle cx="106" cy="107" r="80" fill="#21170a" opacity=".18"/><circle cx="100" cy="100" r="80" fill="#21170a"/><g fill="none" stroke="#5b4626"><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="60"/><circle cx="100" cy="100" r="50"/><circle cx="100" cy="100" r="40"/></g><path d="M100 100 43 43a80 80 0 0 1 40-21z" fill="#fff" opacity=".12"/><circle cx="100" cy="100" r="29" fill="#d8412f"/><text id="mark" x="100" y="111" text-anchor="middle" font-size="30" font-weight="700" fill="#fff8e8" font-family="inherit">?</text></svg>
+<svg id="disc" viewBox="0 0 200 200" role="img" aria-label="Schallplatte, der Song bleibt geheim"><circle cx="100" cy="100" r="92" fill="#050a09" stroke="#2b3b37"/><path d="M100 100 41 29a92 92 0 0 1 39-19zM100 100l59 71a92 92 0 0 1-39 19z" fill="#fff" opacity=".13"/><g fill="none" stroke="#3a4b47"><circle cx="100" cy="100" r="82"/><circle cx="100" cy="100" r="73"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="55"/><circle cx="100" cy="100" r="46"/></g><circle cx="100" cy="100" r="35" fill="#e8b04a"/><text x="100" y="116" text-anchor="middle" font-size="45" font-weight="700" fill="#14211f" font-family="inherit">?</text></svg>
 <div id="answer" hidden><span id="artist"></span><span id="year"></span><span id="title"></span></div>
 <video id="video" playsinline muted hidden></video>
 </div>
@@ -44,7 +47,7 @@ small{font-size:14px}
 <div id="play" hidden style="display:grid;gap:12px">
 <a class="btn main" id="open" target="_blank" rel="noopener">Song in Qobuz öffnen</a>
 <div class="row"><a class="btn" id="open2" target="_blank" rel="noopener">Über qobuz.com</a><button id="copy">Suchtext kopieren</button></div>
-<button id="reveal">Karte aufdecken</button>
+<button id="reveal">Auflösen</button>
 </div>
 <div><input type="file" id="photo" accept="image/*" capture="environment"><label class="btn main" for="photo" id="photoLabel">Karte fotografieren</label></div>
 <button id="live">Live scannen</button>
@@ -52,6 +55,7 @@ small{font-size:14px}
 <button id="random">Zufallskarte ziehen</button>
 <form id="form"><label><span>Oder Kartennummer</span><input id="number" inputmode="numeric" autocomplete="off"></label><button>Los</button></form>
 </div>
+<p id="keys">Tasten: <kbd>S</kbd> live scannen, <kbd>A</kbd> auflösen, <kbd>Z</kbd> Zufallskarte</p>
 <small>Kartenlisten von elf deutschen Ausgaben nach songseeker-hitster-playlists von Andreas Gruber (MIT-Lizenz). Inoffizielles Fanprojekt, nicht mit Hitster oder den Musikdiensten verbunden. Wer den Song startet, sieht den Titel.</small>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
@@ -95,8 +99,7 @@ function render() {
   $('play').hidden = !c;
   $('answer').hidden = !revealed;
   $('disc').style.display = revealed || stream ? 'none' : '';
-  $('mark').textContent = c ? '♪' : '?';
-  $('reveal').textContent = revealed ? 'Karte verdecken' : 'Karte aufdecken';
+  $('reveal').textContent = revealed ? 'Verdecken' : 'Auflösen';
   $('photoLabel').textContent = c ? 'Nächste Karte fotografieren' : 'Karte fotografieren';
   if (!c) return;
   const q = encodeURIComponent(query(c));
@@ -112,7 +115,7 @@ async function choose(edition, n, text) {
   try { await loaded; } catch { return; }
   const key = edition + '/' + n;
   if (!CARDS[key]) { say('Karte ' + n + ' gibt es in der Ausgabe „' + EDITIONS[edition] + '“ nicht.'); return; }
-  current = key; revealed = false; $('edition').value = edition;
+  current = key; revealed = false; $('disc').classList.remove('spin'); $('edition').value = edition;
   say((text || 'Karte erkannt') + ' (' + EDITIONS[edition] + '). Song öffnen, abspielen, raten.'); render();
 }
 function gotCode(text) {
@@ -171,6 +174,13 @@ try { const s = localStorage.getItem('dienst'); if (SERVICES[s]) $('service').va
 $('service').onchange = () => { try { localStorage.setItem('dienst', $('service').value); } catch {} render(); };
 for (const [k, name] of Object.entries(EDITIONS)) $('edition').add(new Option(name, k));
 $('form').onsubmit = (e) => { e.preventDefault(); const n = parseInt($('number').value, 10); if (n) { $('number').value = ''; choose($('edition').value, n); } else say('Bitte eine Kartennummer eingeben.'); };
+// Platte dreht sich, sobald der Song im Musikdienst geöffnet wurde
+for (const id of ['open', 'open2']) $(id).addEventListener('click', () => { $('disc').classList.add('spin'); say('Starte den Song dort und komm dann hierher zurück.'); });
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
+  const id = { s: 'live', a: 'reveal', z: 'random' }[e.key.toLowerCase()];
+  if (id && (id !== 'reveal' || CARDS[current])) { e.preventDefault(); $(id).click(); }
+});
 $('reveal').onclick = () => { revealed = !revealed; render(); };
 $('copy').onclick = async () => {
   const c = CARDS[current];
