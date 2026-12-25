@@ -26,7 +26,8 @@ button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;borde
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 form{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
 label span{display:block;font-size:15px}
-#number,select{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+#player{display:grid;gap:12px}details{border:2px solid var(--line);border-radius:14px;padding:12px 16px}summary{cursor:pointer;font-weight:700;min-height:28px}ol{padding-left:22px}details a{color:var(--act)}code{overflow-wrap:anywhere;color:var(--act)}
+#number,#client,select{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 small{font-size:14px}
 .spin{animation:spin 4s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
@@ -44,6 +45,17 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:5px;padding:0 6px}#k
 <div id="side">
 <p id="status" aria-live="polite">Fotografiere den QR-Code einer Karte oder ziehe zum Testen eine zufällige.</p>
 <label><span>Musikdienst</span><select id="service"></select></label>
+<details id="auto" hidden><summary>Spotify verbinden: Songs starten von selbst</summary>
+<p>Einmalig nötig, etwa fünf Minuten. Du brauchst Spotify Premium.</p>
+<ol>
+<li>Öffne das <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify-Entwicklerportal</a>, melde dich an und wähle „Create app“.</li>
+<li>Name und Beschreibung sind frei. Trage bei „Redirect URI“ genau diese Adresse ein:<br><code id="redirect"></code></li>
+<li>Kreuze „Web API“ und „Web Playback SDK“ an und speichere.</li>
+<li>Kopiere die „Client ID“ hierher:</li>
+</ol>
+<form id="connect"><label><span>Client ID</span><input id="client" autocomplete="off" spellcheck="false"></label><button>Verbinden</button></form>
+</details>
+<div id="player" hidden><button class="main" id="pause" disabled>Pause</button><button id="logout">Spotify trennen</button></div>
 <div id="play" hidden style="display:grid;gap:12px">
 <a class="btn main" id="open" target="_blank" rel="noopener">Song in Qobuz öffnen</a>
 <div class="row"><a class="btn" id="open2" target="_blank" rel="noopener">Über qobuz.com</a><button id="copy">Suchtext kopieren</button></div>
@@ -84,6 +96,8 @@ const loaded = fetch('karten.json').then((r) => { if (!r.ok) throw 0; return r.j
 loaded.catch(() => say('Die Kartenliste ließ sich nicht laden. Bitte die Seite neu öffnen.'));
 const $ = (id) => document.getElementById(id);
 let current = null, revealed = false, stream = null;
+let auto = null; // Spotify-Steuerung, nur auf der eigenen Webseite
+const autoOn = () => !!auto && $('service').value === 'spotify' && auto.connected();
 const say = (t) => { $('status').textContent = t; };
 
 function parse(text) {
@@ -95,7 +109,11 @@ const query = (c) => (c[0] + ' ' + c[1].replace(/\s+-\s+.*$/, '').replace(/[([](
   .replace(/[()"/]/g, ' ').replace(/\s+/g, ' ').trim();
 function render() {
   const c = CARDS[current];
+  const a = autoOn();
   $('play').style.display = c ? 'grid' : 'none';
+  $('auto').hidden = !auto || a || $('service').value !== 'spotify';
+  $('player').hidden = !a;
+  $('open').hidden = $('copy').hidden = a; // sonst stünde der Titel nur einen Klick entfernt
   $('play').hidden = !c;
   $('answer').hidden = !revealed;
   $('disc').style.display = revealed || stream ? 'none' : '';
@@ -116,7 +134,15 @@ async function choose(edition, n, text) {
   const key = edition + '/' + n;
   if (!CARDS[key]) { say('Karte ' + n + ' gibt es in der Ausgabe „' + EDITIONS[edition] + '“ nicht.'); return; }
   current = key; revealed = false; $('disc').classList.remove('spin'); $('edition').value = edition;
-  say((text || 'Karte erkannt') + ' (' + EDITIONS[edition] + '). Song öffnen, abspielen, raten.'); render();
+  render();
+  if (autoOn()) { autoPlay(CARDS[key]); return; }
+  say((text || 'Karte erkannt') + ' (' + EDITIONS[edition] + '). Song öffnen, abspielen, raten.');
+}
+async function autoPlay(c) {
+  say('Song wird gestartet …'); $('pause').disabled = true;
+  try {
+    if (await auto.play(c[0], c[1], query(c))) { $('pause').disabled = false; say('♪ Song läuft. Hört zu und ratet.'); }
+  } catch (e) { say(e.message); if (!auto.connected()) render(); }
 }
 function gotCode(text) {
   const c = parse(text);
@@ -134,6 +160,7 @@ function read(src, w, h, max) {
   const r = window.jsQR && jsQR(d.data, d.width, d.height); // liest auch helle Codes auf dunklem Grund
   return r && r.data;
 }
+$('photo').onclick = () => { if (autoOn()) { auto.unlock(); auto.stop(); } };
 $('photo').onchange = async (e) => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
@@ -151,6 +178,7 @@ function stopLive() {
 }
 $('live').onclick = async () => {
   if (stream) return stopLive();
+  if (autoOn()) { auto.unlock(); auto.stop(); }
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
   } catch { say('Die Live-Kamera ist hier nicht verfügbar. Nimm „Karte fotografieren“.'); return; }
@@ -165,15 +193,16 @@ $('live').onclick = async () => {
   loop();
 };
 $('random').onclick = async () => {
+  if (autoOn()) { auto.unlock(); auto.stop(); }
   try { await loaded; } catch { return; }
   const e = $('edition').value, k = Object.keys(CARDS).filter((x) => x.startsWith(e + '/'));
   choose(e, k[Math.floor(Math.random() * k.length)].split('/')[1], 'Zufallskarte gezogen');
 };
 for (const [k, [name]] of Object.entries(SERVICES)) $('service').add(new Option(name, k));
 try { const s = localStorage.getItem('dienst'); if (SERVICES[s]) $('service').value = s; } catch {}
-$('service').onchange = () => { try { localStorage.setItem('dienst', $('service').value); } catch {} render(); };
+$('service').onchange = () => { try { localStorage.setItem('dienst', $('service').value); } catch {} if (auto) auto.stop(); render(); };
 for (const [k, name] of Object.entries(EDITIONS)) $('edition').add(new Option(name, k));
-$('form').onsubmit = (e) => { e.preventDefault(); const n = parseInt($('number').value, 10); if (n) { $('number').value = ''; choose($('edition').value, n); } else say('Bitte eine Kartennummer eingeben.'); };
+$('form').onsubmit = (e) => { e.preventDefault(); if (autoOn()) auto.unlock(); const n = parseInt($('number').value, 10); if (n) { $('number').value = ''; choose($('edition').value, n); } else say('Bitte eine Kartennummer eingeben.'); };
 // Platte dreht sich, sobald der Song im Musikdienst geöffnet wurde
 for (const id of ['open', 'open2']) $(id).addEventListener('click', () => { $('disc').classList.add('spin'); say('Starte den Song dort und komm dann hierher zurück.'); });
 addEventListener('keydown', (e) => {
@@ -186,6 +215,29 @@ $('copy').onclick = async () => {
   const c = CARDS[current];
   try { await navigator.clipboard.writeText(query(c)); say('Kopiert. In deiner Musik-App in die Suche einfügen.'); } catch { say('Kopieren wurde vom Browser abgelehnt.'); }
 };
+$('pause').onclick = () => { (auto.isPlaying() ? auto.pause() : auto.resume()).catch((e) => say(e.message)); };
+$('logout').onclick = () => { auto.logout(); say('Spotify ist getrennt.'); render(); };
+$('connect').onsubmit = (e) => {
+  e.preventDefault();
+  const id = $('client').value.trim();
+  if (/^[0-9a-f]{32}$/i.test(id)) auto.login(id); else say('Eine Client ID hat 32 Zeichen (Ziffern und Buchstaben a–f).');
+};
+// Im Claude-Artefakt läuft die Seite in einem Rahmen ohne Zugang zu Spotify
+if (window.top === window) {
+  const s = document.createElement('script');
+  s.src = 'spotify.js';
+  s.onload = async () => {
+    auto = window.Spotify_;
+    $('redirect').textContent = auto.redirect; $('client').value = auto.clientId();
+    auto.onchange = (p) => { $('pause').textContent = p ? 'Pause' : 'Weiter'; $('disc').classList.toggle('spin', p); };
+    try { await auto.init(); } catch (e) { say(e.message); }
+    let chosen = null; try { chosen = localStorage.getItem('dienst'); } catch {}
+    if (auto.connected() && !chosen) $('service').value = 'spotify';
+    render();
+    if (autoOn() && !current) say('Spotify ist verbunden. Scanne eine Karte, der Song startet von selbst.');
+  };
+  document.head.append(s);
+}
 const hot = window.claude && window.claude.hot;
 const boot = async (s) => {
   if (s && s.number) $('number').value = s.number;

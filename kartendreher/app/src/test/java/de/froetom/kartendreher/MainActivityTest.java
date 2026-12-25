@@ -30,6 +30,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowSettings;
 
@@ -110,6 +111,23 @@ public class MainActivityTest {
         assertTrue(find(root, TextView.class, "Song läuft") != null);
         assertTrue(find(root, TextView.class, "Pause").isEnabled());
         assertEquals(View.GONE, find(root, TextView.class, "The Clash").getVisibility());
+    }
+
+    @Test public void scannenFuehrtErstDurchDieEinrichtung() throws Exception {
+        installSpotify(RuntimeEnvironment.getApplication(), true);
+        ShadowSettings.setCanDrawOverlays(true);
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        TextView scan = find(a.getWindow().getDecorView(), TextView.class, "Karte scannen");
+        scan.performClick();
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        assertTrue(ShadowAlertDialog.getLatestAlertDialog().isShowing());
+        Tapper.instance = Robolectric.setupService(Tapper.class);
+        try {
+            scan.performClick();
+            assertEquals(ScanActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        } finally {
+            Tapper.instance = null;
+        }
     }
 
     @Test public void ohneVorhangWirdNichtsGeoeffnet() throws Exception {

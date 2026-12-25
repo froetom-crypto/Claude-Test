@@ -211,7 +211,10 @@ public class MainActivity extends ComponentActivity {
         solution.setVisibility(View.GONE);
         box.addView(status);
         box.addView(solution);
-        Button scan = button("Karte scannen", v -> scan());
+        Button scan = button("Karte scannen", v -> {
+            // Ohne die beiden Erlaubnisse würde die Karte erkannt, aber kein Song starten
+            if (missingSteps() > 0) setUp(true); else scan();
+        });
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
@@ -233,7 +236,7 @@ public class MainActivity extends ComponentActivity {
         box.addView(playPause, new LinearLayout.LayoutParams(-1, -2));
         box.addView(reveal, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
-        setup = button("Automatik einrichten", v -> setUp());
+        setup = button("Automatik einrichten", v -> setUp(false));
         diagnose = button("Diagnose kopieren", v -> copy(diagnosis));
         for (Button b : new Button[] {openQobuz, setup, diagnose}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         return box;
@@ -408,7 +411,7 @@ public class MainActivity extends ComponentActivity {
     /** Knöpfe und Hinweis passend zum gewählten Dienst. */
     private void showService() {
         boolean web = service.pkg == null;
-        int missing = web ? 0 : (Settings.canDrawOverlays(this) ? 0 : 1) + (Tapper.instance != null ? 0 : 1);
+        int missing = missingSteps();
         openQobuz.setVisibility(web ? View.VISIBLE : View.GONE);
         setup.setVisibility(missing > 0 ? View.VISIBLE : View.GONE);
         setup.setText("Automatik einrichten (noch " + missing + (missing == 1 ? " Schritt)" : " Schritte)"));
@@ -425,7 +428,11 @@ public class MainActivity extends ComponentActivity {
         status.setText(hint);
     }
 
-    private void setUp() {
+    private int missingSteps() {
+        return service.pkg == null ? 0 : (Settings.canDrawOverlays(this) ? 0 : 1) + (Tapper.instance != null ? 0 : 1);
+    }
+
+    private void setUp(boolean wantsToScan) {
         if (!Settings.canDrawOverlays(this)) askForCurtain();
         else new AlertDialog.Builder(this)
                 .setTitle("Automatisch auf Play tippen")
@@ -437,7 +444,7 @@ public class MainActivity extends ComponentActivity {
                 .setPositiveButton("Weiter", (d, w) -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
                 .setNeutralButton("App-Einstellungen", (d, w) -> launch(new Intent(
                         Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                .setNegativeButton("Abbrechen", null)
+                .setNegativeButton(wantsToScan ? "Ohne scannen" : "Abbrechen", wantsToScan ? (d, w) -> scan() : null)
                 .show();
     }
 
