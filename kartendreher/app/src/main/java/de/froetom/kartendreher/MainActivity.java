@@ -4,13 +4,21 @@ import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
@@ -19,9 +27,12 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -67,6 +78,12 @@ public class MainActivity extends ComponentActivity {
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
     private boolean pageReady; // Webplayer geladen?
+    private Spinner services;
+    private Service service = Service.QOBUZ_WEB;
+    private AudioManager audio;
+    private View curtain; // Vorhang über der fremden Musik-App
+    private Runnable external; // laufender Startversuch in einer fremden App
+    private boolean externalStarted;
     private String pending; // Auftrag, der auf das Laden wartet
 
     private final ActivityResultLauncher<ScanOptions> scanner =
@@ -76,7 +93,8 @@ public class MainActivity extends ComponentActivity {
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            js("window.__kd ? __kd.status() : null", MainActivity.this::showStatus);
+            if (service.pkg == null) js("window.__kd ? __kd.status() : null", MainActivity.this::showStatus);
+            else if (externalStarted) showExternalPlaying();
             handler.postDelayed(this, 700);
         }
     };
@@ -94,6 +112,10 @@ public class MainActivity extends ComponentActivity {
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
+        audio = getSystemService(AudioManager.class);
+        try {
+            service = Service.valueOf(prefs().getString("service", service.name()));
+        } catch (IllegalArgumentException ignored) { }
         FrameLayout root = new FrameLayout(this);
         root.addView(webSide());
         cover = gameSide();
@@ -124,6 +146,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onStart() {
         super.onStart();
+        fillServices(); // inzwischen kann eine App dazugekommen sein
         handler.post(poll);
     }
 
@@ -133,6 +156,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        cancelExternal();
         web.destroy();
         super.onDestroy();
     }
@@ -169,7 +193,18 @@ public class MainActivity extends ComponentActivity {
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
-        playPause = button("Pause", v -> js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null));
+        services = new Spinner(this);
+        services.setMinimumHeight(dp(56));
+        services.setContentDescription("Musikdienst");
+        services.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { choose(Service.values()[pos]); }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
+        box.addView(services, new LinearLayout.LayoutParams(-1, -2));
+        playPause = button("Pause", v -> {
+            if (service.pkg == null) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
+            else mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
+        });
         reveal = button("Auflösen", v -> solution.setVisibility(View.VISIBLE));
         playPause.setEnabled(false);
         reveal.setEnabled(false);
@@ -230,7 +265,7 @@ public class MainActivity extends ComponentActivity {
     // ---------- Spiel ----------
 
     private void scan() {
-        js("window.__kd && __kd.stop()", null);
+        stopMusic();
         ScanOptions o = new ScanOptions();
         o.setCaptureActivity(ScanActivity.class);
         o.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
@@ -244,7 +279,7 @@ public class MainActivity extends ComponentActivity {
     private void onScanned(String content) {
         card = null;
         pending = null;
-        js("window.__kd && __kd.stop()", null);
+        stopMusic();
         solution.setVisibility(View.INVISIBLE);
         reveal.setEnabled(false);
         playPause.setEnabled(false);
@@ -262,6 +297,10 @@ public class MainActivity extends ComponentActivity {
         solution.setText(card.optString(2) + "\n" + card.optString(3) + "\n" + card.optString(4));
         reveal.setEnabled(true);
         status.setText("Song wird gesucht …");
+        if (service.pkg != null) {
+            playExternal(card.optString(2), card.optString(3));
+            return;
+        }
         pending = "__kd.play(" + JSONObject.quote(card.optString(2)) + ","
                 + JSONObject.quote(card.optString(3)) + ")";
         startPending();
@@ -295,6 +334,161 @@ public class MainActivity extends ComponentActivity {
             case "failed": status.setText("Der Song ließ sich nicht starten. Scanne noch einmal oder starte ihn über „Qobuz öffnen“ von Hand."); break;
             default: break;
         }
+    }
+
+    // ---------- Andere Musik-Apps ----------
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("app", MODE_PRIVATE);
+    }
+
+    private void fillServices() {
+        String[] names = new String[Service.values().length];
+        for (Service s : Service.values()) {
+            names[s.ordinal()] = s.label + (s.pkg == null ? ""
+                    : !s.installed(this) ? " (nicht installiert)"
+                    : s.startsItself(this) ? "" : " (Play von Hand)");
+        }
+        ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        services.setAdapter(a);
+        services.setSelection(service.ordinal());
+    }
+
+    private void choose(Service s) {
+        if (s == service) return;
+        stopMusic();
+        service = s;
+        prefs().edit().putString("service", s.name()).apply();
+        playPause.setEnabled(false);
+        status.setText(s.label + " gewählt. Scanne eine Karte.");
+        if (s.pkg != null && s.startsItself(this) && !Settings.canDrawOverlays(this)) askForCurtain();
+    }
+
+    private void askForCurtain() {
+        new AlertDialog.Builder(this)
+                .setTitle("Titel verdecken")
+                .setMessage("Beim Starten öffnet sich kurz die Musik-App. Damit dabei niemand den Titel sieht, "
+                        + "braucht der Kartendreher die Erlaubnis „Über anderen Apps einblenden“.")
+                .setPositiveButton("Erlauben", (d, w) -> startActivity(new Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("Ohne Verdecken", null)
+                .show();
+    }
+
+    private void mediaKey(int code) {
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
+        audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
+    }
+
+    private void stopMusic() {
+        cancelExternal();
+        js("window.__kd && __kd.stop()", null);
+        if (externalStarted) mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
+        externalStarted = false;
+    }
+
+    private void playExternal(String artist, String title) {
+        if (!service.startsItself(this)) {
+            status.setText(service.label + " lässt sich nicht automatisch starten. Du musst dort selbst auf Play tippen.");
+            new AlertDialog.Builder(this)
+                    .setMessage("Es öffnet sich die Suche bei " + service.label + ". Dort ist der Titel zu sehen.")
+                    .setPositiveButton("Suche öffnen", (d, w) -> launch(service.searchIntent(this, artist, title)))
+                    .setNegativeButton("Abbrechen", null)
+                    .show();
+            return;
+        }
+        status.setText("Song wird gestartet …");
+        showCurtain();
+        long begin = SystemClock.uptimeMillis();
+        external = new Runnable() {
+            private boolean launched;
+            private int heard;
+            @Override public void run() {
+                long age = SystemClock.uptimeMillis() - begin;
+                if (!launched) {
+                    // Erst wenn der alte Song verstummt ist, lässt sich der neue erkennen
+                    if (!audio.isMusicActive() || age > 3000) {
+                        launched = true;
+                        externalStarted = true;
+                        if (!launch(service.playIntent(artist, title))) {
+                            endExternal("Die App ließ sich nicht öffnen.");
+                            return;
+                        }
+                    }
+                } else if (audio.isMusicActive()) {
+                    if (++heard >= 3) {
+                        endExternal("♪ Song läuft");
+                        return;
+                    }
+                } else {
+                    heard = 0;
+                    if (age > 20000) {
+                        endExternal("Der Song ist nicht gestartet. Scanne noch einmal oder wähle einen anderen Dienst.");
+                        return;
+                    }
+                }
+                handler.postDelayed(this, 400);
+            }
+        };
+        handler.post(external);
+    }
+
+    private boolean launch(Intent i) {
+        try {
+            startActivity(i);
+            return true;
+        } catch (ActivityNotFoundException | SecurityException e) {
+            return false;
+        }
+    }
+
+    /** Kartendreher wieder nach vorn holen und erst dann den Vorhang wegnehmen. */
+    private void endExternal(String message) {
+        external = null;
+        status.setText(message);
+        startActivity(new Intent(this, MainActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        handler.postDelayed(() -> { if (external == null) hideCurtain(); }, 1000);
+    }
+
+    private void cancelExternal() {
+        if (external != null) handler.removeCallbacks(external);
+        external = null;
+        hideCurtain();
+    }
+
+    private void showExternalPlaying() {
+        if (card == null || external != null) return;
+        playing = audio.isMusicActive();
+        playPause.setText(playing ? "Pause" : "Weiter");
+        playPause.setEnabled(true);
+        if (playing) status.setText("♪ Song läuft");
+    }
+
+    private void showCurtain() {
+        if (curtain != null || !Settings.canDrawOverlays(this)) return;
+        LinearLayout box = column();
+        box.setBackgroundColor(BG);
+        box.setGravity(Gravity.CENTER);
+        TextView t = text(24);
+        t.setText("Song wird gestartet …");
+        box.addView(t);
+        box.addView(button("Abbrechen", v -> {
+            cancelExternal();
+            status.setText("Abgebrochen. Scanne eine Karte.");
+        }), new LinearLayout.LayoutParams(-2, -2));
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE);
+        getSystemService(WindowManager.class).addView(box, p);
+        curtain = box;
+    }
+
+    private void hideCurtain() {
+        if (curtain != null) getSystemService(WindowManager.class).removeView(curtain);
+        curtain = null;
     }
 
     // ---------- Webplayer ----------

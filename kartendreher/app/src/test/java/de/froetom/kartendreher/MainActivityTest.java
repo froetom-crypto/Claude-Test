@@ -5,8 +5,16 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
+import android.app.Application;
+import android.app.SearchManager;
+import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Looper;
+import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -16,7 +24,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.shadows.ShadowSettings;
+
+import java.time.Duration;
 
 /** Startet die echte Oberfläche, aber ohne echte Webseite. */
 @RunWith(RobolectricTestRunner.class)
@@ -54,6 +67,53 @@ public class MainActivityTest {
         assertTrue(shadowOf(web).getLastEvaluatedJavascript().endsWith("__kd.play(\"Dolly Parton\",\"Jolene\")"));
         find(root, TextView.class, "Auflösen").performClick();
         assertEquals(View.VISIBLE, find(root, TextView.class, "Jolene").getVisibility());
+    }
+
+    private static void installSpotify(Application app, boolean playable) throws Exception {
+        ShadowPackageManager pm = shadowOf(app.getPackageManager());
+        ComponentName c = new ComponentName("com.spotify.music", "com.spotify.music.Main");
+        pm.addActivityIfNotPresent(c);
+        if (playable) {
+            IntentFilter f = new IntentFilter(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+            f.addCategory(Intent.CATEGORY_DEFAULT);
+            pm.addIntentFilterForActivity(c, f);
+        }
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", "SPOTIFY").commit();
+    }
+
+    @Test public void spotifyStartetVerdecktUndKartendreherKommtZurueck() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        installSpotify(app, true);
+        ShadowSettings.setCanDrawOverlays(true);
+        MainActivity a = open("https://www.hitstergame.com/de/aaaa0054/00500");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+        Intent i = shadowOf(a).getNextStartedActivity();
+        assertEquals("com.spotify.music", i.getPackage());
+        assertEquals("The Clash Should I Stay or Should I Go", i.getStringExtra(SearchManager.QUERY));
+        View root = a.getWindow().getDecorView();
+        assertTrue(find(root, TextView.class, "wird gestartet") != null);
+        shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
+        assertEquals(MainActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+        assertTrue(find(root, TextView.class, "Pause").isEnabled());
+    }
+
+    @Test public void startetDerSongNichtKommtEineMeldung() throws Exception {
+        installSpotify(RuntimeEnvironment.getApplication(), true);
+        MainActivity a = open("https://www.hitstergame.com/de/00276");
+        for (int n = 0; n < 60; n++) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
+        }
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht gestartet") != null);
+    }
+
+    @Test public void ohneAutomatikKommtErstEineWarnung() throws Exception {
+        installSpotify(RuntimeEnvironment.getApplication(), false);
+        MainActivity a = open("https://www.hitstergame.com/de/00276");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht automatisch") != null);
     }
 
     @Test public void unbekannteAusgabe() {

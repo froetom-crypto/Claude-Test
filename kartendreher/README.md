@@ -9,8 +9,10 @@ QR-Code fotografieren oder live scannen, Song im gewählten Musikdienst öffnen 
 
 ## Android-App (`app/`, experimentell)
 
-Öffnet den Qobuz-Webplayer in der App und deckt ihn ab, sodass alle mitraten können. `assets/driver.js` sucht den Song und startet ihn.
-**Noch nicht mit dem echten Qobuz und nicht auf einem Gerät getestet**, nur gegen eine nachgebaute Seite (`node test/driver.cjs`).
+Öffnet den Qobuz-Webplayer in der App und deckt ihn ab, sodass alle mitraten können.
+Alternativ startet sie den Song in einer installierten Musik-App (Spotify, Apple Music, YouTube Music, Amazon Music, Deezer, Tidal, SoundCloud, Qobuz) über Androids `MEDIA_PLAY_FROM_SEARCH`, verdeckt sie währenddessen und kehrt danach zurück (`Service.java`). Apps ohne diesen Befehl öffnen nur die Suche.
+Für den Qobuz-Webplayer gilt: `assets/driver.js` sucht den Song und startet ihn.
+**Noch nicht mit echten Musikdiensten und nicht auf einem Gerät getestet**, nur gegen eine nachgebaute Seite (`node test/driver.cjs`).
 Karten lassen sich auch mit der normalen Kamera öffnen, wenn in den App-Einstellungen unter „Standardmäßig öffnen“ die Adresse `www.hitstergame.com` erlaubt ist.
 Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enthält Klassennamen der Seite und den aktuellen Song, keine Zugangsdaten).
 
