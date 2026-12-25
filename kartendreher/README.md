@@ -2,17 +2,22 @@
 
 Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
 
+## Dienste
+
+- **Hörprobe** (voreingestellt): etwa 30 Sekunden aus Apples iTunes-Suche, ohne App und Konto. Startet von selbst, der Titel bleibt verdeckt.
+- **Qobuz-Webplayer** (nur Android-App): ganze Songs mit Abo. `assets/driver.js` sucht den Song und startet ihn hinter der Spielfläche. Anmeldung nur mit E-Mail und Passwort, Google sperrt eingebaute Browser.
+- **Installierte Musik-Apps** (nur Android-App): über Androids `MEDIA_PLAY_FROM_SEARCH`, sofern die App den Befehl annimmt (`Service.java`). Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
+
+Welcher Treffer zur Karte passt, entscheiden `assets/match.js` (Web, Qobuz) und `Match.java` (Hörprobe in der App) nach denselben Regeln.
+
 ## Web-Fassung (`web/`)
 
-QR-Code fotografieren oder live scannen, Song im gewählten Musikdienst öffnen (Qobuz, Spotify, Apple Music, YouTube Music, YouTube, Amazon Music, Deezer, Tidal, SoundCloud), Karte aufdecken. Wer den Song startet, sieht den Titel. Dienste stehen in `SERVICES` in `web/index.html`.
-`web/index.html` lädt die Kartenliste `karten.json` von derselben Adresse; beim Veröffentlichen `app/src/main/assets/karten.json` danebenlegen.
+Hörprobe direkt auf der Seite; andere Dienste öffnen die Suche, dort sieht den Titel, wer den Song startet (`SERVICES` in `web/index.html`).
+`karten.json` und `match.js` aus `app/src/main/assets/` müssen danebenliegen, das erledigt `.github/workflows/pages.yml`.
 
 ## Android-App (`app/`, experimentell)
 
-Öffnet den Qobuz-Webplayer in der App und deckt ihn ab, sodass alle mitraten können.
-Alternativ startet sie den Song in einer installierten Musik-App (Spotify, Apple Music, YouTube Music, Amazon Music, Deezer, Tidal, SoundCloud, Qobuz) verdeckt sie währenddessen und kehrt danach zurück. Beim ersten Start wählt man den Dienst; voreingestellt ist der Qobuz-Webplayer, der keine Sondererlaubnisse braucht. Andere Apps startet sie mit Androids `MEDIA_PLAY_FROM_SEARCH` (`Service.java`). Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
-Für den Qobuz-Webplayer gilt: `assets/driver.js` sucht den Song und startet ihn.
-**Noch nicht mit echten Musikdiensten und nicht auf einem Gerät getestet**, nur gegen eine nachgebaute Seite (`node test/driver.cjs`).
+Mit echtem Qobuz-Konto und fremden Musik-Apps noch nicht getestet, nur gegen eine nachgebaute Seite (`node test/driver.cjs`).
 Karten lassen sich auch mit der normalen Kamera öffnen, wenn in den App-Einstellungen unter „Standardmäßig öffnen“ die Adresse `www.hitstergame.com` erlaubt ist.
 Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enthält Klassennamen der Seite und den aktuellen Song, keine Zugangsdaten).
 

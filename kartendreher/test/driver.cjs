@@ -4,13 +4,13 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const driver = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/driver.js'), 'utf8');
+const driver = ['match.js', 'driver.js'].map((f) => fs.readFileSync(path.join(__dirname, '../app/src/main/assets/' + f), 'utf8')).join('\n');
 const cards = JSON.parse(fs.readFileSync(path.join(__dirname, '../app/src/main/assets/karten.json'), 'utf8'));
 
 const page0 = (opt) => `<!doctype html><meta name="viewport" content="width=device-width">
 <div id="mobileOverlay">gesperrt</div>
 ${opt.login ? '<input type="password">' : ''}
-${opt.noInput ? '' : '<input class="SearchBar__input">'}
+<input class="SearchBar__input">
 <div id="list"></div>
 <div class="player"><span class="player__track-title"></span><button class="pct-player-play">x</button></div>
 <script>
@@ -32,7 +32,7 @@ function show(q) {
     list.innerHTML = '';
     for (const [title, artist] of opt.rows) {
       const r = document.createElement('div'); r.className = 'ListItem';
-      r.innerHTML = '<div class="ListItem__play">▶</div><div>' + title + '</div><div>' + artist + '</div>';
+      r.innerHTML = '<span class="track-player pct pct-play">▶</span><div>' + title + '</div><div>' + artist + '</div>';
       const go = () => { window.played = title + '|' + artist; next(title); };
       if (opt.dbl) r.ondblclick = go; else r.firstChild.onclick = go;
       list.append(r);
@@ -40,8 +40,7 @@ function show(q) {
   }, 100);
 }
 const inp = document.querySelector('.SearchBar__input');
-if (inp) inp.onkeydown = (e) => { if (e.key === 'Enter') show(inp.value); };
-if (location.pathname.startsWith('/search/tracks/')) show(decodeURIComponent(location.pathname.split('/').pop()));
+inp.addEventListener('input', () => { if (!opt.deaf || location.pathname === '/search/tracks') show(inp.value); });
 </script>`;
 
 (async () => {
@@ -81,7 +80,7 @@ if (location.pathname.startsWith('/search/tracks/')) show(decodeURIComponent(loc
       assert.equal(await p.evaluate(() => window.played), 'Waterloo|ABBA'); assert.equal(await playing(p), true);
       await p.evaluate(() => __kd.stop()); await p.waitForTimeout(400); assert.equal(await playing(p), false);
     } });
-  await run('Ohne Suchfeld: Suche über die Adresse, Auftrag übersteht Neuladen', { rows: abba, noInput: true }, ['ABBA', 'Waterloo'], { state: 'done', played: 'Waterloo|ABBA' });
+  await run('Suche erst auf der Suchseite möglich, Auftrag übersteht Neuladen', { rows: abba, deaf: true }, ['ABBA', 'Waterloo'], { state: 'done', played: 'Waterloo|ABBA' });
   await run('Start per Doppelklick', { rows: abba, dbl: true }, ['ABBA', 'Waterloo'], { state: 'done', played: 'Waterloo|ABBA' });
   await run('Falscher Interpret wird nicht gespielt', { rows: [['Jolene', 'Unbekannte Band']] }, ['Dolly Parton', 'Jolene'], { state: 'notfound' });
   await run('Nicht angemeldet', { rows: [], login: true }, ['ABBA', 'Waterloo'], { state: 'login', after: async (p) => assert.equal(JSON.parse(await p.evaluate(() => __kd.status())).login, true) });

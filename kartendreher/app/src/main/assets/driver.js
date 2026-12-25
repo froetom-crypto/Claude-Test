@@ -3,7 +3,7 @@
 (() => {
   if (window.__kd) return;
   const KEY = 'kd-auftrag';
-  const SEARCH = '/search/tracks/';
+  const SEARCH = '/search/tracks'; // nimmt keinen Suchtext in der Adresse an, der gehört ins Suchfeld
   const T = Object.assign({ tick: 300, url: 7000, simple: 14000, giveUp: 24000, click: 3500 }, window.__kdZeiten);
   const media = new Set();
   let timer = 0;
@@ -19,29 +19,12 @@
   const visible = (e) => !!e && e.getClientRects().length > 0;
   const inPlayer = (e) => !!e.closest('.player, [class^="player__"], [class*=" player__"]');
 
-  // ---------- Textvergleich ----------
-  const norm = (s) => s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/['’`´.]/g, '').replace(/&/g, ' and ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const words = (s) => norm(s).split(' ').filter((w) => w && !['and', 'und', 'the', 'feat', 'ft'].includes(w));
-  const core = (s) => s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+-\s+.*$/, '').trim() || s;
-  const share = (need, have) => (need.length ? need.filter((w) => have.has(w)).length / need.length : 1);
-  const BAD = ['karaoke', 'tribute', 'cover', 'covers', 'instrumental', 'live', 'remix', 'originally', 'style', 'acoustic'];
-
-  function score(text, job) {
-    const have = new Set(words(text));
-    const title = share(words(core(job.title)), have);
-    // Bei mehreren Interpreten genügt der erste
-    const artist = Math.max(...[job.artist, job.artist.split(/,|&|\bfeat\.?|\bft\.?/i)[0]].map((a) => share(words(a), have)));
-    if (title < 0.7 || artist < 0.5) return 0;
-    const wanted = new Set(words(job.artist + ' ' + job.title));
-    const bad = BAD.filter((w) => have.has(w) && !wanted.has(w)).length;
-    return title * 0.6 + artist * 0.4 - bad * 0.25;
-  }
+  const { norm, score, query, simple } = window.__kdMatch; // aus match.js
 
   // ---------- Seite ----------
-  const playControl = (row) => row.querySelector('.ListItem__play')
+  const playControl = (row) => row.querySelector('.track-player, .ListItem__play')
     || all('button, [role="button"], [class*="play" i]', row).find((e) =>
-      /(^|[^a-z])(play|abspielen|lire)([^a-z]|$)/i.test([e.getAttribute('class'), e.getAttribute('aria-label'), e.title].join(' ')));
+      /(^|[^a-z])(play|abspielen|lire)($|[^a-z-])/i.test([e.getAttribute('class'), e.getAttribute('aria-label'), e.title].join(' ')));
 
   function bestRow(job) {
     let best = null;
@@ -95,9 +78,6 @@
     if (input.form) input.form.requestSubmit();
     return true;
   }
-  const query = (job, simple) => (simple
-    ? `${job.artist.split(/,|&|\bfeat\.?|\bft\.?/i)[0]} ${core(job.title)}`
-    : `${job.artist} ${job.title.replace(/\s+-\s+.*$/, '').replace(/[([](feat|ft)\.?[^)\]]*[)\]]/gi, '')}`).replace(/[()"]/g, ' ').replace(/\s+/g, ' ').trim();
 
   const needsLogin = () => /\/login/.test(location.pathname) || visible(document.querySelector('input[type="password"]'));
 
@@ -147,14 +127,14 @@
       }, 150);
       return;
     }
-    if (!job.typed) { if (typeSearch(query(job))) { job.typed = true; save(job); } }
+    if (!job.typed) { if (typeSearch((job.simple ? simple : query)(job.artist, job.title))) { job.typed = true; save(job); } }
     if (job.typed && !job.tab) {
       const tab = all('a, button, [role="tab"]').find((e) => visible(e) && !inPlayer(e) && /^(titel|tracks|songs)( \(?\d+\)?)?$/i.test(e.innerText.trim()));
       if (tab) { job.tab = true; save(job); tab.click(); return; }
     }
     if (age > T.giveUp) return finish(job, 'notfound');
-    if (age > T.simple && !job.simple) { job.simple = true; save(job); location.assign(SEARCH + encodeURIComponent(query(job, true))); return; }
-    if (age > T.url && !job.url) { job.url = true; save(job); location.assign(SEARCH + encodeURIComponent(query(job))); }
+    if (age > T.simple && !job.simple) { job.simple = true; job.typed = job.tab = false; save(job); return; }
+    if (age > T.url && !job.url) { job.url = true; job.typed = job.tab = false; save(job); if (location.pathname !== SEARCH) location.assign(SEARCH); }
   }
 
   const start = () => { clearInterval(timer); timer = setInterval(step, T.tick); step(); };

@@ -64,6 +64,7 @@ import java.util.Map;
  */
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://play.qobuz.com/";
+    private static final String FORGOT = "https://www.qobuz.com/signin/forget-password";
     private static final int BG = Color.rgb(0x14, 0x21, 0x1F);
     private static final int TEXT = Color.rgb(0xF3, 0xEE, 0xE2);
 
@@ -81,7 +82,8 @@ public class MainActivity extends ComponentActivity {
     private boolean playing;
     private boolean pageReady; // Webplayer geladen?
     private Spinner services;
-    private Service service = Service.QOBUZ_WEB;
+    private Service service = Service.CLIP;
+    private final Clip clip = new Clip();
     private AudioManager audio;
     View curtain; // Vorhang über der fremden Musik-App
     private TextView curtainText;
@@ -105,7 +107,8 @@ public class MainActivity extends ComponentActivity {
 
     private final Runnable poll = new Runnable() {
         @Override public void run() {
-            if (service.pkg == null) js("window.__kd ? __kd.status() : null", MainActivity.this::showStatus);
+            if (service == Service.QOBUZ_WEB) js("window.__kd ? __kd.status() : null", MainActivity.this::showStatus);
+            else if (service == Service.CLIP) showClip();
             else if (externalStarted) showExternalPlaying();
             handler.postDelayed(this, 700);
         }
@@ -115,7 +118,7 @@ public class MainActivity extends ComponentActivity {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
-            driver = asset("driver.js");
+            driver = asset("match.js") + "\n" + asset("driver.js");
             JSONArray all = new JSONArray(asset("karten.json"));
             for (int i = 0; i < all.length(); i++) {
                 JSONArray c = all.getJSONArray(i);
@@ -178,6 +181,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         cancelExternal();
+        clip.stop();
         web.destroy();
         super.onDestroy();
     }
@@ -215,9 +219,9 @@ public class MainActivity extends ComponentActivity {
         Button scan = button("Karte scannen", v -> {
             // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
             if (missingSteps() > 0) askForCurtain();
-            else if (service.pkg == null && loginNeeded) {
+            else if (service == Service.QOBUZ_WEB && loginNeeded) {
                 showGame(false);
-                Toast.makeText(this, "Melde dich einmal bei Qobuz an und tippe dann unten auf „Zum Spiel“.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "Melde dich mit E-Mail und Passwort an (nicht über Google) und tippe dann unten auf „Zum Spiel“.", Toast.LENGTH_LONG).show();
             } else scan();
         });
         scan.setTextSize(22);
@@ -232,7 +236,10 @@ public class MainActivity extends ComponentActivity {
         });
         box.addView(services, new LinearLayout.LayoutParams(-1, -2));
         playPause = button("Pause", v -> {
-            if (service.pkg == null) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
+            if (service == Service.CLIP) {
+                clip.toggle();
+                showClip();
+            } else if (service == Service.QOBUZ_WEB) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
             else mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
         });
         reveal = button("Auflösen", v -> showSolution(solution.getVisibility() != View.VISIBLE));
@@ -334,7 +341,14 @@ public class MainActivity extends ComponentActivity {
         solution.setText(card.optString(2) + "\n" + card.optString(3) + "\n" + card.optString(4));
         reveal.setEnabled(true);
         status.setText("Song wird gesucht …");
-        if (service.pkg != null) {
+        if (service == Service.CLIP) {
+            clip.play(card.optString(2), card.optString(3), new Clip.Listener() {
+                @Override public void started() { showClip(); }
+                @Override public void failed(String message) { status.setText(message); }
+            });
+            return;
+        }
+        if (service.isApp()) {
             playExternal(card.optString(2), card.optString(3));
             return;
         }
@@ -376,23 +390,32 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
+    private void showClip() {
+        if (!clip.active()) return;
+        playing = clip.playing();
+        disc.spin(playing);
+        playPause.setEnabled(true);
+        playPause.setText(playing ? "Pause" : "Abspielen");
+        status.setText(playing ? "♪ Song läuft" : "Raten! Danach „Auflösen“ antippen.");
+    }
+
     // ---------- Andere Musik-Apps ----------
 
     private SharedPreferences prefs() {
         return getSharedPreferences("app", MODE_PRIVATE);
     }
 
-    /** Nur Dienste, die auf diesem Handy gehen; ohne eigene Wahl der Qobuz-Webplayer. */
+    /** Nur Dienste, die auf diesem Handy von selbst starten; ohne eigene Wahl die Hörprobe. */
     private void fillServices() {
         offered.clear();
-        for (Service s : Service.values()) if (s.installed(this)) offered.add(s);
+        for (Service s : Service.values()) if (s.available(this)) offered.add(s);
         Service saved = null;
         try {
             saved = Service.valueOf(prefs().getString("service", ""));
         } catch (IllegalArgumentException ignored) { }
-        service = saved != null && offered.contains(saved) ? saved : Service.QOBUZ_WEB;
+        service = saved != null && offered.contains(saved) ? saved : Service.CLIP;
         String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = "♫ " + label(offered.get(i));
+        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label;
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
@@ -400,13 +423,9 @@ public class MainActivity extends ComponentActivity {
         showService();
     }
 
-    private String label(Service s) {
-        return s.startsItself(this) ? s.label : s.label + " – Play von Hand";
-    }
-
     private void askForService() {
         String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = label(offered.get(i));
+        for (int i = 0; i < names.length; i++) names[i] = offered.get(i).label;
         new AlertDialog.Builder(this)
                 .setTitle("Womit möchtest du die Songs abspielen?")
                 .setItems(names, (d, i) -> {
@@ -431,7 +450,7 @@ public class MainActivity extends ComponentActivity {
 
     /** Knöpfe und Hinweis passend zum gewählten Dienst. */
     private void showService() {
-        boolean web = service.pkg == null;
+        boolean web = service == Service.QOBUZ_WEB;
         int missing = missingSteps();
         openQobuz.setVisibility(web ? View.VISIBLE : View.GONE);
         setup.setVisibility(missing > 0 ? View.VISIBLE : View.GONE);
@@ -441,14 +460,15 @@ public class MainActivity extends ComponentActivity {
         }
         // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
-        hint = web ? "Einmalig: „Qobuz öffnen“ und dort anmelden. Danach eine Karte scannen."
+        hint = web ? "Einmalig: „Qobuz öffnen“ und mit E-Mail und Passwort anmelden. Danach eine Karte scannen."
                 : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Verdecken, dann scanne eine Karte."
+                : service == Service.CLIP ? "Scanne eine Karte. Der Song startet von selbst."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
     }
 
     private int missingSteps() {
-        return service.pkg == null || !service.startsItself(this) || Settings.canDrawOverlays(this) ? 0 : 1;
+        return !service.isApp() || Settings.canDrawOverlays(this) ? 0 : 1;
     }
 
     private void copy(String text) {
@@ -475,21 +495,13 @@ public class MainActivity extends ComponentActivity {
     private void stopMusic() {
         disc.spin(false);
         cancelExternal();
+        clip.stop();
         js("window.__kd && __kd.stop()", null);
         if (externalStarted) mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
         externalStarted = false;
     }
 
     private void playExternal(String artist, String title) {
-        if (!service.startsItself(this)) {
-            status.setText(service.label + " startet nicht von selbst. Du musst dort selbst auf Play tippen.");
-            new AlertDialog.Builder(this)
-                    .setMessage("Es öffnet sich die Suche bei " + service.label + ". Dort ist der Titel zu sehen.")
-                    .setPositiveButton("Suche öffnen", (d, w) -> launch(service.searchIntent(this, artist, title)))
-                    .setNegativeButton("Abbrechen", null)
-                    .show();
-            return;
-        }
         if (!Settings.canDrawOverlays(this)) {
             // Ohne Vorhang wäre der Titel zu sehen: dann lieber gar nicht starten
             status.setText("Damit niemand den Titel sieht, fehlt noch eine Erlaubnis. Danach die Karte neu scannen.");
@@ -537,7 +549,7 @@ public class MainActivity extends ComponentActivity {
             }
             heard = 0;
             if (now - launched < 15000) return true;
-            endExternal(service.label + " hat den Song nicht gestartet. Wähle am besten „" + Service.QOBUZ_WEB.label + "“.");
+            endExternal(service.label + " hat den Song nicht gestartet. Wähle am besten „" + Service.CLIP.label + "“.");
             return false;
         }
     }
@@ -649,6 +661,11 @@ public class MainActivity extends ComponentActivity {
         });
         w.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                String host = String.valueOf(r.getUrl().getHost());
+                if (r.isForMainFrame() && (host.equals("accounts.google.com") || host.endsWith("facebook.com"))) {
+                    explainPasswordLogin();
+                    return true;
+                }
                 return !"https".equals(r.getUrl().getScheme()); // keine App-Links, kein http
             }
             @Override public void onPageFinished(WebView v, String url) {
@@ -661,6 +678,18 @@ public class MainActivity extends ComponentActivity {
             }
         });
         return w;
+    }
+
+    /** Google und Facebook lassen Anmeldungen in eingebauten Browsern nicht zu. Ein Qobuz-Passwort geht immer. */
+    private void explainPasswordLogin() {
+        new AlertDialog.Builder(this)
+                .setTitle("Bitte mit Passwort anmelden")
+                .setMessage("Google und Facebook erlauben die Anmeldung nur im normalen Browser, nicht innerhalb einer App.\n\n"
+                        + "So geht es trotzdem: Lege bei Qobuz ein Passwort fest. Nimm dafür die E-Mail-Adresse deines "
+                        + "Google- oder Facebook-Kontos. Melde dich dann hier mit E-Mail und Passwort an.")
+                .setPositiveButton("Passwort festlegen", (d, w) -> launch(new Intent(Intent.ACTION_VIEW, Uri.parse(FORGOT))))
+                .setNegativeButton("Zurück", null)
+                .show();
     }
 
     private interface Result { void got(String json); }

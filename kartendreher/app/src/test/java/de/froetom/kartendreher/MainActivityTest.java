@@ -9,6 +9,7 @@ import android.app.Application;
 import android.app.SearchManager;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
@@ -22,6 +23,7 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.widget.TextView;
 
@@ -34,11 +36,18 @@ import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowMediaPlayer;
 import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowSettings;
+import org.robolectric.shadows.util.DataSource;
 
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Startet die echte Oberfläche, aber ohne echte Webseite. */
 @RunWith(RobolectricTestRunner.class)
@@ -66,6 +75,7 @@ public class MainActivityTest {
     }
 
     @Test public void karteAlsLinkWartetAufDenWebplayerUndBleibtVerdeckt() {
+        select("QOBUZ_WEB");
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         View root = a.getWindow().getDecorView();
         assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
@@ -76,6 +86,59 @@ public class MainActivityTest {
         assertTrue(shadowOf(web).getLastEvaluatedJavascript().endsWith("__kd.play(\"Dolly Parton\",\"Jolene\")"));
         find(root, TextView.class, "Auflösen").performClick();
         assertEquals(View.VISIBLE, find(root, TextView.class, "Jolene").getVisibility());
+    }
+
+    private static void select(String service) {
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", service).commit();
+    }
+
+    private static final String JOLENE = "{\"results\":[{\"artistName\":\"Karaoke Star\",\"trackName\":\"Jolene (Karaoke)\",\"previewUrl\":\"https://a.test/falsch\"},"
+            + "{\"artistName\":\"Dolly Parton\",\"trackName\":\"Jolene\",\"previewUrl\":\"https://a.test/richtig\"}]}";
+
+    @Test public void hoerprobeStartetVonSelbstUndBleibtVerdeckt() {
+        List<String> asked = new ArrayList<>();
+        Clip.worker = Runnable::run;
+        Clip.http = url -> { asked.add(url); return JOLENE; };
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("https://a.test/richtig"), new ShadowMediaPlayer.MediaInfo(30000, 5));
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertTrue(asked.get(0).endsWith("term=Dolly%20Parton%20Jolene"));
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+        assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
+        find(root, TextView.class, "Pause").performClick();
+        assertTrue(find(root, TextView.class, "Raten!") != null);
+        find(root, TextView.class, "Abspielen").performClick();
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+    }
+
+    @Test public void ohneInternetKommtEineMeldung() {
+        Clip.worker = Runnable::run;
+        Clip.http = url -> { throw new IOException("offline"); };
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(find(root, TextView.class, "Keine Verbindung") != null);
+    }
+
+    @Test public void googleAnmeldungFuehrtZumPasswort() {
+        select("QOBUZ_WEB");
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        WebView web = find(a.getWindow().getDecorView(), WebView.class, null);
+        assertFalse(shadowOf(web).getWebViewClient().shouldOverrideUrlLoading(web, request("https://www.qobuz.com/signin")));
+        assertTrue(shadowOf(web).getWebViewClient().shouldOverrideUrlLoading(web, request("https://accounts.google.com/o/oauth2/auth")));
+        ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("https://www.qobuz.com/signin/forget-password", shadowOf(a).getNextStartedActivity().getDataString());
+    }
+
+    private static WebResourceRequest request(String url) {
+        return new WebResourceRequest() {
+            @Override public Uri getUrl() { return Uri.parse(url); }
+            @Override public boolean isForMainFrame() { return true; }
+            @Override public boolean isRedirect() { return true; }
+            @Override public boolean hasGesture() { return true; }
+            @Override public String getMethod() { return "GET"; }
+            @Override public Map<String, String> getRequestHeaders() { return new HashMap<>(); }
+        };
     }
 
     private static void installSpotify(Application app, boolean playable) throws Exception {
@@ -137,17 +200,17 @@ public class MainActivityTest {
         for (String p : i.requestedPermissions) assertFalse(p, p.contains("SMS"));
     }
 
-    @Test public void ersterStartFragtNachDemDienstUndNimmtSonstQobuz() throws Exception {
+    @Test public void ersterStartFragtNachDemDienstUndNimmtSonstDieHoerprobe() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         installSpotify(app, true);
         app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().clear().commit();
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-        assertEquals(2, shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getItems().length);
-        assertEquals(View.VISIBLE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
+        assertEquals(3, shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getItems().length);
+        assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
         assertEquals(View.GONE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
-        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1);
+        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(2);
         shadowOf(Looper.getMainLooper()).idle();
-        assertTrue(find(root, TextView.class, "Spotify gewählt") != null);
+        assertTrue(find(root, TextView.class, "Spotify-App gewählt") != null);
     }
 
     @Test public void ohneVorhangWirdNichtsGeoeffnet() throws Exception {
@@ -174,7 +237,7 @@ public class MainActivityTest {
     @Test public void spotifyGewaehltOhneQobuzHinweise() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-        assertTrue(find(root, TextView.class, "Spotify gewählt") != null);
+        assertTrue(find(root, TextView.class, "Spotify-App gewählt") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
         assertEquals(View.VISIBLE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
     }
@@ -189,12 +252,10 @@ public class MainActivityTest {
         assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht gestartet") != null);
     }
 
-    @Test public void ohneAutomatikKommtErstEineWarnung() throws Exception {
+    @Test public void appOhneAbspielbefehlWirdNichtAngeboten() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), false);
-        MainActivity a = open("https://www.hitstergame.com/de/00276");
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
-        assertEquals(null, shadowOf(a).getNextStartedActivity());
-        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht von selbst") != null);
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        assertTrue(find(root, TextView.class, "startet von selbst") != null);
     }
 
     @Test public void unbekannteAusgabe() {
