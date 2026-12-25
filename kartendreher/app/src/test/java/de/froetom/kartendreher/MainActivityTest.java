@@ -151,8 +151,8 @@ public class MainActivityTest {
         ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(jolene()), new ShadowMediaPlayer.MediaInfo(30000, 5));
     }
 
-    @Test public void frueherGewaehlteQobuzAppWirdZurHoerprobe() {
-        select("QOBUZ");
+    @Test public void frueherGewaehltesSpotifyWirdZurHoerprobe() {
+        select("SPOTIFY");
         fakeClips();
         View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
@@ -221,34 +221,34 @@ public class MainActivityTest {
         };
     }
 
-    private static void installSpotify(Application app, boolean playable) throws Exception {
+    private static void installDeezer(Application app, boolean playable) throws Exception {
         ShadowPackageManager pm = shadowOf(app.getPackageManager());
-        ComponentName c = new ComponentName("com.spotify.music", "com.spotify.music.Main");
+        ComponentName c = new ComponentName("deezer.android.app", "deezer.android.app.Main");
         pm.addActivityIfNotPresent(c);
         if (playable) {
             IntentFilter f = new IntentFilter(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
             f.addCategory(Intent.CATEGORY_DEFAULT);
             pm.addIntentFilterForActivity(c, f);
         }
-        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", "SPOTIFY").commit();
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", "DEEZER").commit();
     }
 
-    @Test public void spotifyStartetVerdecktUndKartendreherKommtZurueck() throws Exception {
+    @Test public void deezerStartetVerdecktUndKartendreherKommtZurueck() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
-        installSpotify(app, true);
+        installDeezer(app, true);
         ShadowSettings.setCanDrawOverlays(true);
         Intent card = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500"));
         ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class, card).setup();
         MainActivity a = c.get();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
         Intent i = shadowOf(a).getNextStartedActivity();
-        assertEquals("com.spotify.music", i.getPackage());
+        assertEquals("deezer.android.app", i.getPackage());
         assertEquals("The Clash Should I Stay or Should I Go", i.getStringExtra(SearchManager.QUERY));
-        c.pause(); // Spotify liegt jetzt vorn
+        c.pause(); // Deezer liegt jetzt vorn
         shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
         assertEquals(MainActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
-        assertTrue("Vorhang bleibt, solange Spotify vorn ist", a.curtain != null);
+        assertTrue("Vorhang bleibt, solange Deezer vorn ist", a.curtain != null);
         assertEquals(null, find(a.curtain, TextView.class, "Clash"));
         c.resume();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
@@ -260,7 +260,7 @@ public class MainActivityTest {
     }
 
     @Test public void scannenFragtErstNachDerErlaubnis() throws Exception {
-        installSpotify(RuntimeEnvironment.getApplication(), true);
+        installDeezer(RuntimeEnvironment.getApplication(), true);
         ShadowSettings.setCanDrawOverlays(false);
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         TextView scan = find(a.getWindow().getDecorView(), TextView.class, "Karte scannen");
@@ -290,7 +290,7 @@ public class MainActivityTest {
     }
 
     @Test public void ohneVorhangWirdNichtsGeoeffnet() throws Exception {
-        installSpotify(RuntimeEnvironment.getApplication(), true);
+        installDeezer(RuntimeEnvironment.getApplication(), true);
         ShadowSettings.setCanDrawOverlays(false);
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
@@ -309,17 +309,17 @@ public class MainActivityTest {
         }
     }
 
-    @Test public void spotifyGewaehltOhneQobuzHinweise() throws Exception {
-        installSpotify(RuntimeEnvironment.getApplication(), true);
+    @Test public void deezerGewaehltOhneQobuzHinweise() throws Exception {
+        installDeezer(RuntimeEnvironment.getApplication(), true);
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-        assertTrue(find(root, TextView.class, "Spotify-App gewählt") != null);
+        assertTrue(find(root, TextView.class, "Deezer-App gewählt") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
         assertEquals(View.VISIBLE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
     }
 
     @Test public void startetDerSongNichtLaeuftDieHoerprobe() throws Exception {
         fakeClips();
-        installSpotify(RuntimeEnvironment.getApplication(), true);
+        installDeezer(RuntimeEnvironment.getApplication(), true);
         ShadowSettings.setCanDrawOverlays(true);
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         for (int n = 0; n < 60; n++) {
@@ -329,7 +329,7 @@ public class MainActivityTest {
     }
 
     @Test public void appOhneAbspielbefehlWirdNichtAngeboten() throws Exception {
-        installSpotify(RuntimeEnvironment.getApplication(), false);
+        installDeezer(RuntimeEnvironment.getApplication(), false);
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "startet von selbst") != null);
     }

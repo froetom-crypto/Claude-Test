@@ -5,7 +5,6 @@
     <!-- Song in anderer Musik-App starten, sie dabei verdecken und zurückkehren -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <queries>
-        <package android:name="com.spotify.music" />
         <package android:name="com.apple.android.music" />
         <package android:name="com.google.android.apps.youtube.music" />
         <package android:name="com.amazon.mp3" />

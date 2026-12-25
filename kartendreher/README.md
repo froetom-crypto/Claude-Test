@@ -8,16 +8,16 @@ Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spie
 - **Qobuz-Webplayer** (nur Android-App): ganze Songs mit Abo. `assets/driver.js` sucht den Song und startet ihn hinter der Spielfläche. Anmeldung nur mit E-Mail und Passwort, Google sperrt eingebaute Browser.
 - **Installierte Musik-Apps** (nur Android-App): über Androids `MEDIA_PLAY_FROM_SEARCH`, sofern die App den Befehl annimmt (`Service.java`). Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
 
-Welcher Treffer zur Karte passt, entscheiden `assets/match.js` (Web, Qobuz) und `Match.java` (Hörprobe in der App) nach denselben Regeln.
+Welches Lied zu welcher Karte gehört, steht fest in `assets/lieder.json`, erzeugt von `lieder-suchen.cjs` mit den Regeln aus `assets/match.js`. Beim Spielen wird nicht gesucht: Apples Suche lehnt Anfragen zufällig ab und verschweigt als „Explicit“ markierte Lieder.
 
 ## Web-Fassung (`web/`)
 
 Hörprobe direkt auf der Seite; andere Dienste öffnen die Suche, dort sieht den Titel, wer den Song startet (`SERVICES` in `web/index.html`).
-`karten.json` und `match.js` aus `app/src/main/assets/` müssen danebenliegen, das erledigt `.github/workflows/pages.yml`.
+`karten.json`, `lieder.json` und `match.js` aus `app/src/main/assets/` müssen danebenliegen, das erledigt `.github/workflows/pages.yml`.
 
 ## Android-App (`app/`, experimentell)
 
-Hörproben sind im Android-11-Emulator mit echtem Netz getestet. Mit angemeldetem Qobuz-Konto und fremden Musik-Apps nicht; die Qobuz-Steuerung läuft nur gegen eine nachgebaute Seite (`node test/driver.cjs`). Die Qobuz-App nimmt Androids Abspielbefehl an, startet aber nichts, und fehlt deshalb.
+Hörproben sind im Android-11-Emulator mit echtem Netz getestet. Mit angemeldetem Qobuz-Konto und fremden Musik-Apps nicht; die Qobuz-Steuerung läuft nur gegen eine nachgebaute Seite (`node test/driver.cjs`). Die Apps von Qobuz und Spotify nehmen Androids Abspielbefehl an, starten aber nichts, und fehlen deshalb.
 Karten lassen sich auch mit der normalen Kamera öffnen, wenn in den App-Einstellungen unter „Standardmäßig öffnen“ die Adresse `www.hitstergame.com` erlaubt ist.
 Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enthält Klassennamen der Seite und den aktuellen Song, keine Zugangsdaten).
 

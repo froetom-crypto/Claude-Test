@@ -10,8 +10,7 @@ enum Service {
     CLIP("Hörprobe (30 Sekunden)", null),
     /** Webplayer in dieser App, gesteuert von driver.js. */
     QOBUZ_WEB("Qobuz (ganze Songs, mit Abo)", null),
-    // Die Qobuz-App fehlt absichtlich: Sie nimmt den Abspielbefehl an, startet aber nichts (auf einem Handy geprüft)
-    SPOTIFY("Spotify-App", "com.spotify.music"),
+    // Die Apps von Qobuz und Spotify fehlen absichtlich: Sie nehmen den Abspielbefehl an, starten aber nichts (auf einem Handy geprüft)
     APPLE("Apple-Music-App", "com.apple.android.music"),
     YTMUSIC("YouTube-Music-App", "com.google.android.apps.youtube.music"),
     AMAZON("Amazon-Music-App", "com.amazon.mp3"),
