@@ -70,7 +70,7 @@ const EDITIONS = {
 };
 // Adresse der Suche je Dienst, der Suchtext kommt ans Ende
 const SERVICES = {
-  clip: ['Hörprobe, 30 Sekunden (ohne App und Konto)', null],
+  clip: ['Hörprobe (30 Sekunden)', null],
   qobuz: ['Qobuz', 'https://www.qobuz.com/de-de/search/tracks/'],
   spotify: ['Spotify', 'https://open.spotify.com/search/'],
   apple: ['Apple Music', 'https://music.apple.com/de/search?term='],
@@ -103,7 +103,7 @@ async function hits(term) {
   // Apple weist einzelne Anfragen kurz mit 403 ab; kurz warten hilft
   for (let n = 1; ; n++) {
     try {
-      const r = await fetch('https://itunes.apple.com/search?country=de&media=music&entity=song&limit=15&term=' + encodeURIComponent(term));
+      const r = await fetch('https://itunes.apple.com/search?country=de&media=music&entity=song&limit=50&term=' + encodeURIComponent(term));
       if (r.ok) return (await r.json()).results.filter((h) => /^https:/.test(h.previewUrl));
     } catch {}
     if (n === 5) throw new Error('offline');
@@ -141,7 +141,7 @@ function showClip() {
   if (!clip) return;
   $('disc').classList.toggle('spin', !audio.paused);
   $('toggle').textContent = audio.paused ? 'Abspielen' : 'Pause';
-  say(audio.paused ? 'Raten! Danach „Auflösen“ antippen.' : '♪ Song läuft');
+  say(audio.paused && revealed ? 'Scanne die nächste Karte.' : audio.paused ? 'Raten! Danach „Auflösen“ antippen.' : '♪ Song läuft');
 }
 for (const e of ['play', 'pause', 'ended']) audio.addEventListener(e, showClip);
 function render() {
@@ -240,7 +240,7 @@ addEventListener('keydown', (e) => {
   const id = { s: 'live', a: 'reveal', z: 'random' }[e.key.toLowerCase()];
   if (id && (id !== 'reveal' || CARDS[current])) { e.preventDefault(); $(id).click(); }
 });
-$('reveal').onclick = () => { revealed = !revealed; render(); };
+$('reveal').onclick = () => { revealed = !revealed; render(); if ($('service').value === 'clip') showClip(); };
 $('copy').onclick = async () => {
   const c = CARDS[current];
   try { await navigator.clipboard.writeText(query(c)); say('Kopiert. In deiner Musik-App in die Suche einfügen.'); } catch { say('Kopieren wurde vom Browser abgelehnt.'); }

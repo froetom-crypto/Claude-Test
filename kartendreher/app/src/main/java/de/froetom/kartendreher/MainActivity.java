@@ -7,9 +7,13 @@ import android.content.ClipboardManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
@@ -66,6 +70,8 @@ public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://play.qobuz.com/";
     private static final String FORGOT = "https://www.qobuz.com/signin/forget-password";
     private static final int BG = Color.rgb(0x14, 0x21, 0x1F);
+    private static final int ACCENT = Color.rgb(0xE8, 0xB0, 0x4A);
+    private static final int LINE = Color.rgb(0x53, 0x65, 0x5F);
     private static final int TEXT = Color.rgb(0xF3, 0xEE, 0xE2);
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -84,6 +90,8 @@ public class MainActivity extends ComponentActivity {
     private Spinner services;
     private Service service = Service.CLIP;
     private final Clip clip = new Clip();
+    private String fallback; // Grund, warum statt des gewählten Dienstes die Hörprobe läuft
+    private long scannedAt;
     private AudioManager audio;
     View curtain; // Vorhang über der fremden Musik-App
     private TextView curtainText;
@@ -108,7 +116,7 @@ public class MainActivity extends ComponentActivity {
     private final Runnable poll = new Runnable() {
         @Override public void run() {
             if (service == Service.QOBUZ_WEB) js("window.__kd ? __kd.status() : null", MainActivity.this::showStatus);
-            else if (service == Service.CLIP) showClip();
+            if (clipMode()) showClip();
             else if (externalStarted) showExternalPlaying();
             handler.postDelayed(this, 700);
         }
@@ -128,6 +136,7 @@ public class MainActivity extends ComponentActivity {
             throw new IllegalStateException(e);
         }
         audio = getSystemService(AudioManager.class);
+        setVolumeControlStream(AudioManager.STREAM_MUSIC); // Lautstärketasten regeln immer die Musik
         FrameLayout root = new FrameLayout(this);
         root.addView(webSide());
         cover = gameSide();
@@ -143,7 +152,6 @@ public class MainActivity extends ComponentActivity {
         fillServices();
         if (state != null) return;
         openCard(getIntent());
-        if (card == null && !prefs().contains("service")) askForService();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -219,14 +227,11 @@ public class MainActivity extends ComponentActivity {
         Button scan = button("Karte scannen", v -> {
             // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
             if (missingSteps() > 0) askForCurtain();
-            else if (service == Service.QOBUZ_WEB && loginNeeded) {
-                showGame(false);
-                Toast.makeText(this, "Melde dich mit E-Mail und Passwort an (nicht über Google) und tippe dann unten auf „Zum Spiel“.", Toast.LENGTH_LONG).show();
-            } else scan();
+            else scan();
         });
+        style(scan, ACCENT, BG);
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
-        box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
         services = new Spinner(this);
         services.setMinimumHeight(dp(56));
         services.setContentDescription("Musikdienst");
@@ -234,19 +239,22 @@ public class MainActivity extends ComponentActivity {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { choose(offered.get(pos)); }
             @Override public void onNothingSelected(AdapterView<?> p) { }
         });
-        box.addView(services, new LinearLayout.LayoutParams(-1, -2));
         playPause = button("Pause", v -> {
-            if (service == Service.CLIP) {
-                clip.toggle();
-                showClip();
+            if (clipMode()) {
+                if (clip.active()) {
+                    clip.toggle();
+                    showClip();
+                } else startClip();
             } else if (service == Service.QOBUZ_WEB) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
             else mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
         });
         reveal = button("Auflösen", v -> showSolution(solution.getVisibility() != View.VISIBLE));
-        playPause.setEnabled(false);
-        reveal.setEnabled(false);
+        show(playPause, false);
+        show(reveal, false);
         box.addView(playPause, new LinearLayout.LayoutParams(-1, -2));
         box.addView(reveal, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(services, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
@@ -259,7 +267,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void askShowQobuz() {
-        if (card == null) {
+        if (card == null || fallback != null) { // kein Titel zu sehen
             showGame(false);
             return;
         }
@@ -298,8 +306,30 @@ public class MainActivity extends ComponentActivity {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
+        style(b, Color.TRANSPARENT, TEXT);
         b.setOnClickListener(l);
         return b;
+    }
+
+    private void style(Button b, int fill, int ink) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setCornerRadius(dp(14));
+        shape.setColor(fill);
+        if (fill == Color.TRANSPARENT) shape.setStroke(dp(2), LINE);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setCornerRadius(dp(14));
+        mask.setColor(Color.WHITE);
+        b.setTextColor(ink);
+        b.setTextSize(17);
+        b.setMinHeight(dp(52));
+        b.setStateListAnimator(null);
+        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), shape, mask), 0, dp(5), 0, dp(5)));
+    }
+
+    /** Knöpfe nur zeigen, wenn sie etwas bewirken. */
+    private void show(Button b, boolean usable) {
+        b.setEnabled(usable);
+        b.setVisibility(usable ? View.VISIBLE : View.GONE);
     }
 
     private int dp(int v) {
@@ -322,11 +352,13 @@ public class MainActivity extends ComponentActivity {
 
     private void onScanned(String content) {
         card = null;
+        fallback = null;
+        scannedAt = SystemClock.uptimeMillis();
         pending = null;
         stopMusic();
         showSolution(false);
-        reveal.setEnabled(false);
-        playPause.setEnabled(false);
+        show(reveal, false);
+        show(playPause, false);
         CardCode code = CardCode.parse(content);
         if (code == null) {
             status.setText("Das ist kein Karten-Code.");
@@ -339,22 +371,55 @@ public class MainActivity extends ComponentActivity {
         }
         card = found;
         solution.setText(card.optString(2) + "\n" + card.optString(3) + "\n" + card.optString(4));
-        reveal.setEnabled(true);
+        show(reveal, true);
         status.setText("Song wird gesucht …");
         if (service == Service.CLIP) {
-            clip.play(card.optString(2), card.optString(3), new Clip.Listener() {
-                @Override public void started() { showClip(); }
-                @Override public void failed(String message) { status.setText(message); }
-            });
+            startClip();
             return;
         }
         if (service.isApp()) {
             playExternal(card.optString(2), card.optString(3));
             return;
         }
+        String url = String.valueOf(web.getUrl());
+        if (pageReady && !url.startsWith(HOME)) { // z. B. auf der Anmeldeseite stehen geblieben
+            pageReady = false;
+            web.loadUrl(HOME);
+            loginNeeded = true;
+        }
+        if (loginNeeded) {
+            useClip("Für ganze Songs bei Qobuz anmelden.");
+            return;
+        }
         pending = "__kd.play(" + JSONObject.quote(card.optString(2)) + ","
                 + JSONObject.quote(card.optString(3)) + ")";
         startPending();
+    }
+
+    private boolean clipMode() {
+        return service == Service.CLIP || fallback != null;
+    }
+
+    /** Der gewählte Dienst spielt den Song nicht: Damit das Spiel weitergeht, läuft die Hörprobe. */
+    private void useClip(String reason) {
+        fallback = reason;
+        pending = null;
+        js("window.__kd && __kd.stop()", null);
+        startClip();
+    }
+
+    private void startClip() {
+        show(playPause, false);
+        status.setText("Song wird gesucht …");
+        clip.play(card.optString(2), card.optString(3), new Clip.Listener() {
+            @Override public void started() { showClip(); }
+            @Override public void failed(String message) {
+                status.setText(message);
+                disc.spin(false);
+                playPause.setText("Noch einmal versuchen");
+                show(playPause, true);
+            }
+        });
     }
 
     private void startPending() {
@@ -364,7 +429,11 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void showStatus(String raw) {
-        if (raw == null || "null".equals(raw)) return;
+        if (raw == null || "null".equals(raw)) {
+            // Seite lädt nicht (kein Netz, Sperre, Umleitung)
+            if (card != null && fallback == null && SystemClock.uptimeMillis() - scannedAt > 10000) useClip("Qobuz antwortet nicht.");
+            return;
+        }
         JSONObject s;
         try {
             // evaluateJavascript liefert den zurückgegebenen JSON-Text noch einmal als JSON-String
@@ -373,19 +442,19 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         loginNeeded = s.optBoolean("login");
-        if (card == null) return;
+        if (card == null || fallback != null) return;
         playing = s.optBoolean("playing");
         disc.spin(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         String state = s.optString("state");
-        playPause.setEnabled("done".equals(state));
+        show(playPause, "done".equals(state));
         switch (state) {
             case "search": status.setText("Song wird gesucht …"); break;
             case "start": status.setText("Song wird gestartet …"); break;
             case "done": status.setText(playing ? "♪ Song läuft" : "Pausiert"); break;
-            case "login": status.setText("Bitte zuerst bei Qobuz anmelden („Qobuz öffnen“), dann die Karte neu scannen."); break;
-            case "notfound": status.setText("Diesen Song habe ich bei Qobuz nicht gefunden. Nimm eine andere Karte."); break;
-            case "failed": status.setText("Der Song ließ sich nicht starten. Scanne noch einmal oder starte ihn über „Qobuz öffnen“ von Hand."); break;
+            case "login": useClip("Für ganze Songs bei Qobuz anmelden."); break;
+            case "notfound": useClip("Bei Qobuz nicht gefunden."); break;
+            case "failed": useClip("Bei Qobuz nicht gestartet."); break;
             default: break;
         }
     }
@@ -394,9 +463,12 @@ public class MainActivity extends ComponentActivity {
         if (!clip.active()) return;
         playing = clip.playing();
         disc.spin(playing);
-        playPause.setEnabled(true);
+        show(playPause, true);
         playPause.setText(playing ? "Pause" : "Abspielen");
-        status.setText(playing ? "♪ Song läuft" : "Raten! Danach „Auflösen“ antippen.");
+        boolean mute = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+        status.setText(playing && mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste."
+                : !playing ? (solution.getVisibility() == View.VISIBLE ? "Scanne die nächste Karte." : "Raten! Danach „Auflösen“ antippen.")
+                : fallback == null ? "♪ Song läuft" : "♪ Hörprobe läuft\n" + fallback);
     }
 
     // ---------- Andere Musik-Apps ----------
@@ -423,27 +495,16 @@ public class MainActivity extends ComponentActivity {
         showService();
     }
 
-    private void askForService() {
-        String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = offered.get(i).label;
-        new AlertDialog.Builder(this)
-                .setTitle("Womit möchtest du die Songs abspielen?")
-                .setItems(names, (d, i) -> {
-                    prefs().edit().putString("service", offered.get(i).name()).apply();
-                    services.setSelection(i);
-                })
-                .show();
-    }
-
     private void choose(Service s) {
         if (s == service) return;
         stopMusic();
         service = s;
         prefs().edit().putString("service", s.name()).apply();
         card = null;
+        fallback = null;
         showSolution(false);
-        reveal.setEnabled(false);
-        playPause.setEnabled(false);
+        show(reveal, false);
+        show(playPause, false);
         status.setText("");
         showService();
     }
@@ -460,7 +521,7 @@ public class MainActivity extends ComponentActivity {
         }
         // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
-        hint = web ? "Einmalig: „Qobuz öffnen“ und mit E-Mail und Passwort anmelden. Danach eine Karte scannen."
+        hint = web ? "Scanne eine Karte. Für ganze Songs vorher „Qobuz öffnen“ und mit E-Mail und Passwort anmelden."
                 : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Verdecken, dann scanne eine Karte."
                 : service == Service.CLIP ? "Scanne eine Karte. Der Song startet von selbst."
                 : service.label + " ist bereit. Scanne eine Karte.";
@@ -539,7 +600,7 @@ public class MainActivity extends ComponentActivity {
                 launched = now;
                 externalStarted = true;
                 if (launch(service.playIntent(artist, title))) return true;
-                endExternal("Die App ließ sich nicht öffnen.");
+                failExternal("Die App ließ sich nicht öffnen.");
                 return false;
             }
             if (audio.isMusicActive()) {
@@ -548,8 +609,8 @@ public class MainActivity extends ComponentActivity {
                 return false;
             }
             heard = 0;
-            if (now - launched < 15000) return true;
-            endExternal(service.label + " hat den Song nicht gestartet. Wähle am besten „" + Service.CLIP.label + "“.");
+            if (now - launched < 10000) return true;
+            failExternal(service.label + " hat den Song nicht gestartet.");
             return false;
         }
     }
@@ -570,6 +631,13 @@ public class MainActivity extends ComponentActivity {
         showService();
         if (curtain != null) curtainText.setText(message);
         comeBack();
+    }
+
+    private void failExternal(String reason) {
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); // falls die App doch noch loslegt
+        externalStarted = false;
+        endExternal("Song wird gesucht …");
+        useClip(reason);
     }
 
     private void comeBack() {
@@ -594,7 +662,7 @@ public class MainActivity extends ComponentActivity {
         playing = audio.isMusicActive();
         disc.spin(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
-        playPause.setEnabled(true);
+        show(playPause, true);
         if (playing) status.setText("♪ Song läuft");
     }
 

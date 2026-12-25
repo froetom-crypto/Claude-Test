@@ -22,6 +22,10 @@ public class MatchTest {
         assertEquals(-1, Match.best(Arrays.asList("Jolene\nUnbekannte Band"), "Dolly Parton", "Jolene"));
     }
 
+    @Test public void andereSchreibweiseDesInterpreten() {
+        assertEquals(0, Match.best(Arrays.asList("Flugzeuge im Bauch (Radio Mix)\nOli.P"), "Oli. P", "Flugzeuge im Bauch - Radio Mix"));
+    }
+
     @Test public void filmkarteFindetDenSongInKlammern() {
         assertEquals(0, Match.best(Arrays.asList("City of Stars\nRyan Gosling & Emma Stone"), "Ryan Gosling, Emma Stone", "La La Land (City Of Stars)"));
         assertEquals("Ryan Gosling City Of Stars", Match.simpleQuery("Ryan Gosling, Emma Stone", "La La Land (City Of Stars)"));

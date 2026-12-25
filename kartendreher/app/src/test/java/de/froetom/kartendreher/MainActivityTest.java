@@ -111,12 +111,69 @@ public class MainActivityTest {
         assertTrue(find(root, TextView.class, "Song läuft") != null);
     }
 
+    private static void volume(int v) {
+        RuntimeEnvironment.getApplication().getSystemService(AudioManager.class).setStreamVolume(AudioManager.STREAM_MUSIC, v, 0);
+    }
+
+    @Test public void stummesHandyWirdErklaert() {
+        fakeClips();
+        volume(0);
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(find(root, TextView.class, "Medienlautstärke ist auf 0") != null);
+    }
+
+    private static void fakeClips() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        Clip.http = url -> JOLENE;
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource("https://a.test/richtig"), new ShadowMediaPlayer.MediaInfo(30000, 5));
+    }
+
+    @Test public void frueherGewaehlteQobuzAppWirdZurHoerprobe() {
+        select("QOBUZ");
+        fakeClips();
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
+    }
+
+    /** Qobuz gewählt, aber die Seite kommt nie an: Das Lied muss trotzdem laufen. */
+    @Test public void ohneQobuzLaeuftDieHoerprobe() {
+        select("QOBUZ_WEB");
+        fakeClips();
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        for (int n = 0; n < 24; n++) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(700));
+            WebView w = find(root, WebView.class, null);
+            if (shadowOf(w).getLastEvaluatedJavascriptCallback() != null) shadowOf(w).getLastEvaluatedJavascriptCallback().onReceiveValue("null");
+        }
+        assertTrue(find(root, TextView.class, "Hörprobe läuft") != null);
+        assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
+    }
+
+    /** Nicht angemeldet: Scannen geht sofort, und die Hörprobe springt ein. */
+    @Test public void ohneAnmeldungLaeuftDieHoerprobe() {
+        select("QOBUZ_WEB");
+        fakeClips();
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+        WebView w = find(root, WebView.class, null);
+        shadowOf(w).getLastEvaluatedJavascriptCallback().onReceiveValue("\"{\\\"state\\\":\\\"login\\\",\\\"playing\\\":false,\\\"login\\\":true}\"");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(find(root, TextView.class, "Hörprobe läuft") != null);
+    }
+
     @Test public void ohneInternetKommtEineMeldung() {
         Clip.worker = Runnable::run;
         Clip.http = url -> { throw new IOException("offline"); };
         View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
         assertTrue(find(root, TextView.class, "Keine Verbindung") != null);
+        fakeClips();
+        find(root, TextView.class, "Noch einmal versuchen").performClick();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(find(root, TextView.class, "Song läuft") != null);
     }
 
     @Test public void googleAnmeldungFuehrtZumPasswort() {
@@ -200,17 +257,13 @@ public class MainActivityTest {
         for (String p : i.requestedPermissions) assertFalse(p, p.contains("SMS"));
     }
 
-    @Test public void ersterStartFragtNachDemDienstUndNimmtSonstDieHoerprobe() throws Exception {
-        Application app = RuntimeEnvironment.getApplication();
-        installSpotify(app, true);
-        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().clear().commit();
+    @Test public void ersterStartIstSofortSpielbereit() {
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-        assertEquals(3, shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getItems().length);
+        assertEquals(null, ShadowAlertDialog.getLatestAlertDialog());
+        assertTrue(find(root, TextView.class, "Der Song startet von selbst") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
-        assertEquals(View.GONE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
-        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(2);
-        shadowOf(Looper.getMainLooper()).idle();
-        assertTrue(find(root, TextView.class, "Spotify-App gewählt") != null);
+        assertEquals(View.GONE, find(root, TextView.class, "Auflösen").getVisibility());
+        assertEquals(View.GONE, find(root, TextView.class, "Pause").getVisibility());
     }
 
     @Test public void ohneVorhangWirdNichtsGeoeffnet() throws Exception {
@@ -223,10 +276,9 @@ public class MainActivityTest {
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = 34, qualifiers = "w390dp-h800dp-xhdpi")
     public void ansichtZeichnen() throws Exception {
-        installSpotify(RuntimeEnvironment.getApplication(), true);
-        ShadowSettings.setCanDrawOverlays(true);
+        fakeClips();
         View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
         Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(b));
         try (FileOutputStream out = new FileOutputStream("build/ansicht.png")) {
@@ -242,14 +294,15 @@ public class MainActivityTest {
         assertEquals(View.VISIBLE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
     }
 
-    @Test public void startetDerSongNichtKommtEineMeldung() throws Exception {
+    @Test public void startetDerSongNichtLaeuftDieHoerprobe() throws Exception {
+        fakeClips();
         installSpotify(RuntimeEnvironment.getApplication(), true);
         ShadowSettings.setCanDrawOverlays(true);
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         for (int n = 0; n < 60; n++) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
         }
-        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht gestartet") != null);
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "Hörprobe läuft") != null);
     }
 
     @Test public void appOhneAbspielbefehlWirdNichtAngeboten() throws Exception {

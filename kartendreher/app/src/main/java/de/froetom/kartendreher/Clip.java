@@ -5,6 +5,7 @@ import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -45,11 +46,12 @@ final class Clip {
         int mine = run;
         worker.execute(() -> {
             String url = null;
-            String error = "Zu diesem Song gibt es keine Hörprobe. Nimm eine andere Karte.";
+            String error = "Zu diesem Song gibt es keine Hörprobe. Lege die Karte zur Seite und nimm eine andere.";
             try {
                 url = find(artist, title);
             } catch (IOException | JSONException e) {
-                error = "Keine Verbindung zur Musiksuche. Prüfe das Internet und scanne noch einmal.";
+                Log.w("Kartendreher", "Musiksuche", e);
+                error = "Keine Verbindung zur Musiksuche. Prüfe das Internet.";
             }
             String found = url;
             String message = error;
@@ -75,7 +77,7 @@ final class Clip {
         p.setOnErrorListener((x, what, extra) -> {
             if (player == p) {
                 stop();
-                l.failed("Die Hörprobe ließ sich nicht abspielen. Scanne noch einmal.");
+                l.failed("Die Hörprobe ließ sich nicht abspielen.");
             }
             return true;
         });
@@ -84,7 +86,7 @@ final class Clip {
             p.prepareAsync();
         } catch (IOException e) {
             stop();
-            l.failed("Die Hörprobe ließ sich nicht laden. Scanne noch einmal.");
+            l.failed("Die Hörprobe ließ sich nicht laden.");
         }
     }
 
@@ -118,7 +120,7 @@ final class Clip {
     }
 
     private static String search(String query, String artist, String title) throws IOException, JSONException {
-        JSONArray hits = new JSONObject(http.get("https://itunes.apple.com/search?country=de&media=music&entity=song&limit=15&term="
+        JSONArray hits = new JSONObject(http.get("https://itunes.apple.com/search?country=de&media=music&entity=song&limit=50&term="
                 + Uri.encode(query))).getJSONArray("results");
         List<String> texts = new ArrayList<>();
         List<String> urls = new ArrayList<>();
@@ -137,8 +139,8 @@ final class Clip {
         // Apple weist einzelne Anfragen kurz mit 403 ab; kurz warten hilft
         for (int attempt = 1; ; attempt++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(6000);
-            c.setReadTimeout(6000);
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(15000);
             try {
                 int code = c.getResponseCode();
                 if (code == 200) {

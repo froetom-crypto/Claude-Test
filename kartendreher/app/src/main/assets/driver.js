@@ -88,7 +88,8 @@
     // Handy-Sperre des Webplayers ausblenden und Desktop-Breite erzwingen
     all('#mobileOverlay, .mobileOverlay, [class*="mobileOverlay" i]').forEach((e) => { e.style.display = 'none'; });
     const vp = document.querySelector('meta[name="viewport"]');
-    if (vp && vp.content !== 'width=1100') vp.content = 'width=1100';
+    const width = /\/login/.test(location.pathname) ? 'width=device-width' : 'width=1100'; // Anmeldung in lesbarer Größe
+    if (vp && vp.content !== width) vp.content = width;
 
     const job = load();
     if (!job) return;

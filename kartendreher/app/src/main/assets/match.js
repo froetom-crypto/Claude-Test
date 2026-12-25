@@ -5,6 +5,9 @@ window.__kdMatch = (() => {
   const words = (s) => norm(s).split(' ').filter((w) => w && !['and', 'und', 'the', 'feat', 'ft'].includes(w));
   const core = (s) => s.replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/\s+-\s+.*$/, '').trim() || s;
   const share = (need, have) => (need.length ? need.filter((w) => have.has(w)).length / need.length : 0);
+  const joined = (s) => norm(s).replace(/ /g, '');
+  // „Oli. P“ und „Oli.P“ sind derselbe Interpret
+  const sameJoined = (a, text) => joined(a).length > 3 && joined(text).includes(joined(a)) ? 1 : 0;
   const first = (a) => a.split(/,|&|\bfeat\.?|\bft\.?/i)[0];
   const VERSIONS = ['karaoke', 'tribute', 'cover', 'covers', 'instrumental', 'live', 'remix', 'originally', 'style', 'acoustic'];
   // Filmkarten heißen „Film (Songtitel)“: Der Teil in Klammern zählt auch, außer es ist nur ein Zusatz
@@ -12,7 +15,7 @@ window.__kdMatch = (() => {
   function score(text, job) {
     const have = new Set(words(text));
     const title = Math.max(share(words(core(job.title)), have), share(words(inner(job.title)), have));
-    const artist = Math.max(share(words(job.artist), have), share(words(first(job.artist)), have));
+    const artist = Math.max(share(words(job.artist), have), share(words(first(job.artist)), have), sameJoined(job.artist, text));
     if (title < 0.7 || artist < 0.5) return 0;
     const wanted = new Set(words(job.artist + ' ' + job.title));
     return title * 0.6 + artist * 0.4 - 0.25 * VERSIONS.filter((w) => have.has(w) && !wanted.has(w)).length;

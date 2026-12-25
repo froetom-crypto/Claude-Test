@@ -55,11 +55,18 @@ final class Match {
         return p.length == 0 ? artist : p[0];
     }
 
+    /** „Oli. P“ und „Oli.P“ sind derselbe Interpret. */
+    private static boolean sameJoined(String artist, String text) {
+        String a = norm(artist).replace(" ", "");
+        return a.length() > 3 && norm(text).replace(" ", "").contains(a);
+    }
+
     /** 0 = passt nicht, um 1 = passt. */
     static double score(String text, String artist, String title) {
         Set<String> have = words(text);
         double t = Math.max(share(words(core(title)), have), share(words(inner(title)), have));
         double a = Math.max(share(words(artist), have), share(words(first(artist)), have));
+        if (sameJoined(artist, text)) a = 1;
         if (t < 0.7 || a < 0.5) return 0;
         Set<String> wanted = words(artist + " " + title);
         double s = t * 0.6 + a * 0.4;
