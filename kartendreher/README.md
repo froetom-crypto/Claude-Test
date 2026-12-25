@@ -4,7 +4,7 @@ Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spie
 
 ## Web-Fassung (`web/`)
 
-QR-Code fotografieren oder live scannen, Song in Qobuz öffnen, Karte aufdecken. Die Person, die Qobuz bedient, sieht den Titel.
+QR-Code fotografieren oder live scannen, Song im gewählten Musikdienst öffnen (Qobuz, Spotify, Apple Music, YouTube Music, YouTube, Amazon Music, Deezer, Tidal, SoundCloud), Karte aufdecken. Wer den Song startet, sieht den Titel. Dienste stehen in `SERVICES` in `web/index.html`.
 `web/index.html` lädt die Kartenliste `karten.json` von derselben Adresse; beim Veröffentlichen `app/src/main/assets/karten.json` danebenlegen.
 
 ## Android-App (`app/`, experimentell)

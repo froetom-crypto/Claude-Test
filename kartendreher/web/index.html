@@ -2,7 +2,7 @@
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kartendreher</title>
-<meta name="claude:search" content="Begleiter für ein Musik-Kartenspiel: QR-Code einer Karte fotografieren oder scannen, den Song in Qobuz öffnen und danach Interpret, Titel und Jahr aufdecken. Kennt elf deutsche Ausgaben. Eine große Spielkarte mit Schallplatte auf gelbem Grund. Auch: Musikquiz, QR-Scanner, Spielleiter-Hilfe, Kartenscanner.">
+<meta name="claude:search" content="Begleiter für ein Musik-Kartenspiel: QR-Code einer Karte fotografieren oder scannen, den Song in Qobuz, Spotify, Apple Music oder einem anderen Musikdienst öffnen und danach Interpret, Titel und Jahr aufdecken. Kennt elf deutsche Ausgaben. Eine große Spielkarte mit Schallplatte auf gelbem Grund. Auch: Musikquiz, QR-Scanner, Spielleiter-Hilfe, Kartenscanner.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#f4b62f,#3a2503);--ink:light-dark(#21170a,#fff1d2);--card:light-dark(#fff8e8,#573a0b);--act:light-dark(#b3261e,#ff8a70);--on:light-dark(#fff,#2b0b04)}
@@ -22,12 +22,12 @@ p{margin:0}
 #status{font-size:19px;min-height:3em}
 button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;border-radius:14px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
 .main{background:var(--act);border-color:var(--act);color:var(--on);font-size:20px;min-height:64px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row{display:flex;gap:12px}.row>*{flex:1}
 :focus-visible,input:focus-visible+.btn{outline:3px solid var(--ink);outline-offset:3px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 form{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
 label span{display:block;font-size:15px}
-#number,#edition{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink)}
+#number,select{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink)}
 small{font-size:14px}
 @media(min-width:700px){main{grid-template-columns:1fr 1fr;padding-top:36px}h1,small{grid-column:1/-1}}
 </style></head><body>
@@ -40,6 +40,7 @@ small{font-size:14px}
 </div>
 <div id="side">
 <p id="status" aria-live="polite">Fotografiere den QR-Code einer Karte oder ziehe zum Testen eine zufällige.</p>
+<label><span>Musikdienst</span><select id="service"></select></label>
 <div id="play" hidden style="display:grid;gap:12px">
 <a class="btn main" id="open" target="_blank" rel="noopener">Song in Qobuz öffnen</a>
 <div class="row"><a class="btn" id="open2" target="_blank" rel="noopener">Über qobuz.com</a><button id="copy">Suchtext kopieren</button></div>
@@ -51,7 +52,7 @@ small{font-size:14px}
 <button id="random">Zufallskarte ziehen</button>
 <form id="form"><label><span>Oder Kartennummer</span><input id="number" inputmode="numeric" autocomplete="off"></label><button>Los</button></form>
 </div>
-<small>Kartenlisten von elf deutschen Ausgaben nach songseeker-hitster-playlists von Andreas Gruber (MIT-Lizenz). Inoffizielles Fanprojekt, nicht mit Hitster oder Qobuz verbunden. Wer Qobuz bedient, sieht den Titel.</small>
+<small>Kartenlisten von elf deutschen Ausgaben nach songseeker-hitster-playlists von Andreas Gruber (MIT-Lizenz). Inoffizielles Fanprojekt, nicht mit Hitster oder den Musikdiensten verbunden. Wer den Song startet, sieht den Titel.</small>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
 <script>
@@ -60,6 +61,18 @@ const EDITIONS = {
   'de': 'Original', 'de-aaaa0007': 'Schlagerparty', 'de-aaaa0012': 'Summer Party', 'de-aaaa0015': 'Guilty Pleasures',
   'de-aaaa0019': 'Bingo', 'de-aaaa0025': 'Bayern 1 (Erweiterung)', 'de-aaaa0026': 'Movies & TV Soundtracks (Erweiterung)',
   'de-aaaa0039': 'Rock', 'de-aaaa0040': 'Celebration', 'de-aaaa0042': 'Christmas (Erweiterung)', 'de-aaaa0054': 'Platinum Edition',
+};
+// Adresse der Suche je Dienst, der Suchtext kommt ans Ende
+const SERVICES = {
+  qobuz: ['Qobuz', 'https://play.qobuz.com/search/tracks/'],
+  spotify: ['Spotify', 'https://open.spotify.com/search/'],
+  apple: ['Apple Music', 'https://music.apple.com/de/search?term='],
+  ytmusic: ['YouTube Music', 'https://music.youtube.com/search?q='],
+  youtube: ['YouTube', 'https://www.youtube.com/results?search_query='],
+  amazon: ['Amazon Music', 'https://music.amazon.de/search/'],
+  deezer: ['Deezer', 'https://www.deezer.com/search/'],
+  tidal: ['Tidal', 'https://tidal.com/search?q='],
+  soundcloud: ['SoundCloud', 'https://soundcloud.com/search?q='],
 };
 const CARDS = {}; // 'de-aaaa0012/237' → [Interpret, Titel, Jahr]
 const loaded = fetch('karten.json').then((r) => { if (!r.ok) throw 0; return r.json(); })
@@ -87,7 +100,10 @@ function render() {
   $('photoLabel').textContent = c ? 'Nächste Karte fotografieren' : 'Karte fotografieren';
   if (!c) return;
   const q = encodeURIComponent(query(c));
-  $('open').href = 'https://play.qobuz.com/search/tracks/' + q;
+  const s = $('service').value;
+  $('open').href = SERVICES[s][1] + q;
+  $('open').textContent = 'Song in ' + SERVICES[s][0] + ' öffnen';
+  $('open2').hidden = s !== 'qobuz';
   $('open2').href = 'https://www.qobuz.com/de-de/search/tracks/' + q;
   // Lösung erst beim Aufdecken in die Seite schreiben
   [$('artist').textContent, $('title').textContent, $('year').textContent] = revealed ? c : ['', '', ''];
@@ -150,12 +166,15 @@ $('random').onclick = async () => {
   const e = $('edition').value, k = Object.keys(CARDS).filter((x) => x.startsWith(e + '/'));
   choose(e, k[Math.floor(Math.random() * k.length)].split('/')[1], 'Zufallskarte gezogen');
 };
+for (const [k, [name]] of Object.entries(SERVICES)) $('service').add(new Option(name, k));
+try { const s = localStorage.getItem('dienst'); if (SERVICES[s]) $('service').value = s; } catch {}
+$('service').onchange = () => { try { localStorage.setItem('dienst', $('service').value); } catch {} render(); };
 for (const [k, name] of Object.entries(EDITIONS)) $('edition').add(new Option(name, k));
 $('form').onsubmit = (e) => { e.preventDefault(); const n = parseInt($('number').value, 10); if (n) { $('number').value = ''; choose($('edition').value, n); } else say('Bitte eine Kartennummer eingeben.'); };
 $('reveal').onclick = () => { revealed = !revealed; render(); };
 $('copy').onclick = async () => {
   const c = CARDS[current];
-  try { await navigator.clipboard.writeText(query(c)); say('Kopiert. In der Qobuz-App in die Suche einfügen.'); } catch { say('Kopieren wurde vom Browser abgelehnt.'); }
+  try { await navigator.clipboard.writeText(query(c)); say('Kopiert. In deiner Musik-App in die Suche einfügen.'); } catch { say('Kopieren wurde vom Browser abgelehnt.'); }
 };
 const hot = window.claude && window.claude.hot;
 const boot = async (s) => {
