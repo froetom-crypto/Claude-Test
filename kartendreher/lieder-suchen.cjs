@@ -87,8 +87,8 @@ const GOOD = 0.95;
   // 3. Alle Lieder der Interpreten, auch die mit „Explicit“, die Apples Suche verschweigt
   const todo = [];
   for (const [a, list] of groups) if (list.some((j) => j.top.score < 1.05)) for (const id of Object.entries(known.get(a)).sort((x, y) => y[1] - x[1]).slice(0, 2)) todo.push([id[0], list]);
-  for (let i = 0; i < todo.length; i += 5) {
-    const part = todo.slice(i, i + 5);
+  for (let i = 0; i < todo.length; i += 20) {
+    const part = todo.slice(i, i + 20);
     const hits = await get('lookup?country=de&entity=song&limit=200&id=' + part.map((x) => x[0]).join(','));
     part.forEach(([, list]) => list.forEach((j) => take(j, hits)));
     if (i % 100 === 0) log('Lieder der Interpreten', i + '/' + todo.length);
