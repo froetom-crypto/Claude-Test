@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kartendreher</title>
+<meta name="claude:search" content="Begleiter für ein Musik-Kartenspiel: QR-Code einer Karte fotografieren oder scannen, den Song in Qobuz öffnen und danach Interpret, Titel und Jahr aufdecken. Eine große Spielkarte mit Schallplatte auf gelbem Grund. Auch: Musikquiz, QR-Scanner, Spielleiter-Hilfe, Kartenscanner.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4b62f,#3a2503);--ink:light-dark(#21170a,#fff1d2);--card:light-dark(#fff8e8,#573a0b);--act:light-dark(#b3261e,#ff8a70);--on:light-dark(#fff,#2b0b04)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 "Familjen Grotesk",system-ui,sans-serif}
+main{max-width:940px;margin:auto;padding:20px 16px 40px;display:grid;gap:22px}
+h1{font-size:32px;line-height:1.05;margin:0}
+p{margin:0}
+#card{background:var(--card);border-radius:22px;aspect-ratio:1;width:min(100%,380px);margin:auto;position:relative;overflow:hidden;display:grid;place-items:center;text-align:center}
+#card svg,#card video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#answer{padding:24px;display:grid;gap:10px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+#year{font-size:84px;font-weight:700;line-height:1}
+#title{font-weight:700}
+#side{display:grid;gap:12px;align-content:center}
+#status{font-size:19px;min-height:3em}
+button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;border-radius:14px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.main{background:var(--act);border-color:var(--act);color:var(--on);font-size:20px;min-height:64px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+:focus-visible,input:focus-visible+.btn{outline:3px solid var(--ink);outline-offset:3px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+form{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+label span{display:block;font-size:15px}
+#number{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--ink);background:var(--card);color:var(--ink)}
+small{font-size:14px}
+@media(min-width:700px){main{grid-template-columns:1fr 1fr;padding-top:36px}h1,small{grid-column:1/-1}}
+</style></head><body>
+<main>
+<h1>Kartendreher</h1>
+<div id="card">
+<svg id="disc" viewBox="0 0 200 200" role="img" aria-label="Verdeckte Karte mit Schallplatte"><circle cx="106" cy="107" r="80" fill="#21170a" opacity=".18"/><circle cx="100" cy="100" r="80" fill="#21170a"/><g fill="none" stroke="#5b4626"><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="60"/><circle cx="100" cy="100" r="50"/><circle cx="100" cy="100" r="40"/></g><path d="M100 100 43 43a80 80 0 0 1 40-21z" fill="#fff" opacity=".12"/><circle cx="100" cy="100" r="29" fill="#d8412f"/><text id="mark" x="100" y="111" text-anchor="middle" font-size="30" font-weight="700" fill="#fff8e8" font-family="inherit">?</text></svg>
+<div id="answer" hidden><span id="artist"></span><span id="year"></span><span id="title"></span></div>
+<video id="video" playsinline muted hidden></video>
+</div>
+<div id="side">
+<p id="status" aria-live="polite">Fotografiere den QR-Code einer Karte oder ziehe zum Testen eine zufällige.</p>
+<div id="play" hidden style="display:grid;gap:12px">
+<a class="btn main" id="open" target="_blank" rel="noopener">Song in Qobuz öffnen</a>
+<div class="row"><a class="btn" id="open2" target="_blank" rel="noopener">Über qobuz.com</a><button id="copy">Suchtext kopieren</button></div>
+<button id="reveal">Karte aufdecken</button>
+</div>
+<div><input type="file" id="photo" accept="image/*" capture="environment"><label class="btn main" for="photo" id="photoLabel">Karte fotografieren</label></div>
+<div class="row"><button id="live">Live scannen</button><button id="random">Zufallskarte</button></div>
+<form id="form"><label><span>Oder Kartennummer (1–308)</span><input id="number" inputmode="numeric" autocomplete="off"></label><button>Los</button></form>
+</div>
+<small>Kartenliste der deutschen Originalausgabe nach songseeker-hitster-playlists von Andreas Gruber (MIT-Lizenz). Inoffizielles Fanprojekt, nicht mit Hitster oder Qobuz verbunden. Wer Qobuz bedient, sieht den Titel.</small>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+{
+const CARDS = /*KARTEN*/{};
+const $ = (id) => document.getElementById(id);
+let current = null, revealed = false, stream = null;
+const say = (t) => { $('status').textContent = t; };
+
+function parse(text) {
+  const m = /^(?:https?:\/\/)?(?:www\.)?hitstergame\.com\/([a-z]{2}(?:[-/][a-z0-9]+)*)\/(\d{1,6})\/?(?:[?#].*)?$/i.exec(text.trim());
+  return m && { edition: m[1].toLowerCase().replace(/\//g, '-'), number: Number(m[2]) };
+}
+function render() {
+  const c = CARDS[current];
+  $('play').style.display = c ? 'grid' : 'none';
+  $('play').hidden = !c;
+  $('answer').hidden = !revealed;
+  $('disc').style.display = revealed || stream ? 'none' : '';
+  $('mark').textContent = c ? '♪' : '?';
+  $('reveal').textContent = revealed ? 'Karte verdecken' : 'Karte aufdecken';
+  $('photoLabel').textContent = c ? 'Nächste Karte fotografieren' : 'Karte fotografieren';
+  if (!c) return;
+  const q = encodeURIComponent((c[0] + ' ' + c[1]).replace(/[()"/]/g, ' ').replace(/\s+/g, ' ').trim());
+  $('open').href = 'https://play.qobuz.com/search/tracks/' + q;
+  $('open2').href = 'https://www.qobuz.com/de-de/search/tracks/' + q;
+  // Lösung erst beim Aufdecken in die Seite schreiben
+  [$('artist').textContent, $('title').textContent, $('year').textContent] = revealed ? c : ['', '', ''];
+}
+function choose(n, text) {
+  if (!CARDS[n]) { say('Karte ' + n + ' gibt es in dieser Ausgabe nicht.'); return; }
+  current = n; revealed = false; say(text || 'Karte erkannt. Song öffnen, abspielen, raten.'); render();
+}
+function gotCode(text) {
+  const c = parse(text);
+  if (!c) say('Das ist kein QR-Code einer Spielkarte.');
+  else if (c.edition !== 'de') say('Diese Karte gehört zu einer anderen Ausgabe („' + c.edition + '“). Enthalten ist nur das deutsche Original.');
+  else choose(c.number);
+}
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+function read(src, w, h, max) {
+  const f = Math.min(1, max / Math.max(w, h));
+  canvas.width = Math.round(w * f); canvas.height = Math.round(h * f);
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  const d = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const r = window.jsQR && jsQR(d.data, d.width, d.height); // liest auch helle Codes auf dunklem Grund
+  return r && r.data;
+}
+$('photo').onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  say('Foto wird gelesen …');
+  try {
+    const b = await createImageBitmap(file);
+    let t = null;
+    for (const max of [1000, 600, 1600, 350]) if ((t = read(b, b.width, b.height, max))) break;
+    if (t) gotCode(t); else say('Kein QR-Code erkannt. Geh etwas näher heran und achte auf Licht ohne Spiegelung.');
+  } catch { say('Das Foto ließ sich nicht öffnen.'); }
+};
+function stopLive() {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+  stream = null; $('video').hidden = true; $('live').textContent = 'Live scannen'; render();
+}
+$('live').onclick = async () => {
+  if (stream) return stopLive();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  } catch { say('Die Live-Kamera ist hier nicht verfügbar. Nimm „Karte fotografieren“.'); return; }
+  revealed = false; $('live').textContent = 'Scan beenden';
+  const v = $('video'); v.srcObject = stream; v.hidden = false; render(); await v.play();
+  say('Halte den QR-Code ins Bild.');
+  const loop = () => {
+    if (!stream) return;
+    const t = v.videoWidth && read(v, v.videoWidth, v.videoHeight, 640);
+    if (t) { stopLive(); gotCode(t); } else setTimeout(loop, 120);
+  };
+  loop();
+};
+$('random').onclick = () => { const k = Object.keys(CARDS); choose(k[Math.floor(Math.random() * k.length)], 'Zufallskarte gezogen. Song öffnen, abspielen, raten.'); };
+$('form').onsubmit = (e) => { e.preventDefault(); const n = parseInt($('number').value, 10); if (n) { $('number').value = ''; choose(n); } else say('Bitte eine Zahl von 1 bis 308 eingeben.'); };
+$('reveal').onclick = () => { revealed = !revealed; render(); };
+$('copy').onclick = async () => {
+  const c = CARDS[current];
+  try { await navigator.clipboard.writeText(c[0] + ' ' + c[1]); say('Kopiert. In der Qobuz-App in die Suche einfügen.'); } catch { say('Kopieren wurde vom Browser abgelehnt.'); }
+};
+const hot = window.claude && window.claude.hot;
+const boot = (s) => { if (s && CARDS[s.current]) { current = s.current; revealed = !!s.revealed; } if (s && s.number) $('number').value = s.number; render(); };
+if (hot && hot.snapshot) hot.snapshot(() => ({ current, revealed, number: $('number').value }));
+if (hot && hot.ready) hot.ready(boot); else boot(hot && hot.data);
+render();
+}
+</script></body></html>
