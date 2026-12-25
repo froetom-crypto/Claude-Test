@@ -1,0 +1,3 @@
+<resources>
+    <string name="tapper_description">Tippt nach dem Scannen einer Karte in deiner Musik-App den passenden Song an. Liest nur die ausgewählte Musik-App und nur, während ein Song gestartet wird. Es wird nichts gespeichert oder verschickt.</string>
+</resources>

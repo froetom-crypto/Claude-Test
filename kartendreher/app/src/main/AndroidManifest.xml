@@ -45,5 +45,17 @@
             android:name=".ScanActivity"
             android:screenOrientation="portrait"
             android:theme="@style/zxing_CaptureTheme" />
+        <service
+            android:name=".Tapper"
+            android:exported="true"
+            android:label="Kartendreher: Song antippen"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/tapper" />
+        </service>
     </application>
 </manifest>

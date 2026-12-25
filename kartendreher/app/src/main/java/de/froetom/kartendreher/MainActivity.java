@@ -53,7 +53,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -84,6 +86,13 @@ public class MainActivity extends ComponentActivity {
     private View curtain; // Vorhang über der fremden Musik-App
     private Runnable external; // laufender Startversuch in einer fremden App
     private boolean externalStarted;
+    private String diagnosis; // Bildschirm der Musik-App beim letzten Fehlschlag
+    private boolean webLoaded;
+    private String hint;
+    private final List<Service> offered = new ArrayList<>();
+    private Button openQobuz;
+    private Button setup;
+    private Button diagnose;
     private String pending; // Auftrag, der auf das Laden wartet
 
     private final ActivityResultLauncher<ScanOptions> scanner =
@@ -113,9 +122,6 @@ public class MainActivity extends ComponentActivity {
             throw new IllegalStateException(e);
         }
         audio = getSystemService(AudioManager.class);
-        try {
-            service = Service.valueOf(prefs().getString("service", service.name()));
-        } catch (IllegalArgumentException ignored) { }
         FrameLayout root = new FrameLayout(this);
         root.addView(webSide());
         cover = gameSide();
@@ -128,7 +134,7 @@ public class MainActivity extends ComponentActivity {
                 else showGame(true);
             }
         });
-        web.loadUrl(HOME);
+        fillServices();
         if (state == null) openCard(getIntent());
     }
 
@@ -146,7 +152,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onStart() {
         super.onStart();
-        fillServices(); // inzwischen kann eine App dazugekommen sein
+        if (external == null) fillServices(); // inzwischen kann sich etwas geändert haben
         handler.post(poll);
     }
 
@@ -184,7 +190,6 @@ public class MainActivity extends ComponentActivity {
         box.setPadding(p, p, p, p);
         box.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
         status = text(20);
-        status.setText("Beim ersten Start: „Qobuz öffnen“ und dort anmelden. Danach eine Karte scannen.");
         solution = text(26);
         solution.setVisibility(View.INVISIBLE);
         box.addView(status);
@@ -197,7 +202,7 @@ public class MainActivity extends ComponentActivity {
         services.setMinimumHeight(dp(56));
         services.setContentDescription("Musikdienst");
         services.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { choose(Service.values()[pos]); }
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { choose(offered.get(pos)); }
             @Override public void onNothingSelected(AdapterView<?> p) { }
         });
         box.addView(services, new LinearLayout.LayoutParams(-1, -2));
@@ -210,7 +215,10 @@ public class MainActivity extends ComponentActivity {
         reveal.setEnabled(false);
         box.addView(playPause, new LinearLayout.LayoutParams(-1, -2));
         box.addView(reveal, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(button("Qobuz öffnen", v -> askShowQobuz()), new LinearLayout.LayoutParams(-1, -2));
+        openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
+        setup = button("Automatik einrichten", v -> setUp());
+        diagnose = button("Diagnose kopieren", v -> copy(diagnosis));
+        for (Button b : new Button[] {openQobuz, setup, diagnose}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
 
@@ -342,17 +350,22 @@ public class MainActivity extends ComponentActivity {
         return getSharedPreferences("app", MODE_PRIVATE);
     }
 
+    /** Nur Dienste, die auf diesem Handy gehen; ohne eigene Wahl die erkannte App. */
     private void fillServices() {
-        String[] names = new String[Service.values().length];
-        for (Service s : Service.values()) {
-            names[s.ordinal()] = s.label + (s.pkg == null ? ""
-                    : !s.installed(this) ? " (nicht installiert)"
-                    : s.startsItself(this) ? "" : " (Play von Hand)");
-        }
+        offered.clear();
+        for (Service s : Service.values()) if (s.installed(this)) offered.add(s);
+        Service saved = null;
+        try {
+            saved = Service.valueOf(prefs().getString("service", ""));
+        } catch (IllegalArgumentException ignored) { }
+        service = saved != null && offered.contains(saved) ? saved : Service.detect(this);
+        String[] names = new String[offered.size()];
+        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label;
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
-        services.setSelection(service.ordinal());
+        services.setSelection(offered.indexOf(service));
+        showService();
     }
 
     private void choose(Service s) {
@@ -360,9 +373,54 @@ public class MainActivity extends ComponentActivity {
         stopMusic();
         service = s;
         prefs().edit().putString("service", s.name()).apply();
+        card = null;
+        solution.setVisibility(View.INVISIBLE);
+        reveal.setEnabled(false);
         playPause.setEnabled(false);
-        status.setText(s.label + " gewählt. Scanne eine Karte.");
-        if (s.pkg != null && s.startsItself(this) && !Settings.canDrawOverlays(this)) askForCurtain();
+        diagnosis = null;
+        status.setText("");
+        showService();
+    }
+
+    /** Knöpfe und Hinweis passend zum gewählten Dienst. */
+    private void showService() {
+        boolean web = service.pkg == null;
+        int missing = web ? 0 : (Settings.canDrawOverlays(this) ? 0 : 1) + (Tapper.instance != null ? 0 : 1);
+        openQobuz.setVisibility(web ? View.VISIBLE : View.GONE);
+        setup.setVisibility(missing > 0 ? View.VISIBLE : View.GONE);
+        setup.setText("Automatik einrichten (noch " + missing + (missing == 1 ? " Schritt)" : " Schritte)"));
+        diagnose.setVisibility(!web && diagnosis != null ? View.VISIBLE : View.GONE);
+        if (web && !webLoaded) {
+            webLoaded = true;
+            this.web.loadUrl(HOME);
+        }
+        // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
+        if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
+        hint = web ? "Einmalig: „Qobuz öffnen“ und dort anmelden. Danach eine Karte scannen."
+                : missing > 0 ? service.label + " erkannt. Richte einmalig die Automatik ein, dann startet jeder Song von selbst."
+                : service.label + " ist bereit. Scanne eine Karte.";
+        status.setText(hint);
+    }
+
+    private void setUp() {
+        if (!Settings.canDrawOverlays(this)) askForCurtain();
+        else new AlertDialog.Builder(this)
+                .setTitle("Automatisch auf Play tippen")
+                .setMessage("Schalte in der nächsten Liste „Kartendreher: Song antippen“ ein (manchmal unter „Installierte Apps“). "
+                        + "Damit liest der Kartendreher beim Starten eines Songs den Bildschirm deiner Musik-App und tippt den richtigen Song an. "
+                        + "Er speichert und verschickt nichts.\n\n"
+                        + "Ist der Eintrag grau oder gesperrt: Handy-Einstellungen → Apps → Kartendreher → Menü ⋮ oben rechts → "
+                        + "„Eingeschränkte Einstellungen zulassen“, dann noch einmal hierher.")
+                .setPositiveButton("Weiter", (d, w) -> launch(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNeutralButton("App-Einstellungen", (d, w) -> launch(new Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
+                .setNegativeButton("Abbrechen", null)
+                .show();
+    }
+
+    private void copy(String text) {
+        getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Diagnose", text));
+        Toast.makeText(this, "Diagnose kopiert", Toast.LENGTH_SHORT).show();
     }
 
     private void askForCurtain() {
@@ -389,8 +447,11 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void playExternal(String artist, String title) {
-        if (!service.startsItself(this)) {
-            status.setText(service.label + " lässt sich nicht automatisch starten. Du musst dort selbst auf Play tippen.");
+        Intent search = Tapper.instance == null ? null : service.appSearch(this, artist, title);
+        boolean command = service.startsItself(this);
+        if (search == null && !command) {
+            status.setText(service.label + " startet noch nicht von selbst. "
+                    + (Tapper.instance == null ? "Tippe auf „Automatik einrichten“." : "Du musst dort selbst auf Play tippen."));
             new AlertDialog.Builder(this)
                     .setMessage("Es öffnet sich die Suche bei " + service.label + ". Dort ist der Titel zu sehen.")
                     .setPositiveButton("Suche öffnen", (d, w) -> launch(service.searchIntent(this, artist, title)))
@@ -399,39 +460,84 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         status.setText("Song wird gestartet …");
+        diagnosis = null;
         showCurtain();
-        long begin = SystemClock.uptimeMillis();
-        external = new Runnable() {
-            private boolean launched;
-            private int heard;
-            @Override public void run() {
-                long age = SystemClock.uptimeMillis() - begin;
-                if (!launched) {
-                    // Erst wenn der alte Song verstummt ist, lässt sich der neue erkennen
-                    if (!audio.isMusicActive() || age > 3000) {
-                        launched = true;
-                        externalStarted = true;
-                        if (!launch(service.playIntent(artist, title))) {
-                            endExternal("Die App ließ sich nicht öffnen.");
-                            return;
-                        }
-                    }
-                } else if (audio.isMusicActive()) {
-                    if (++heard >= 3) {
-                        endExternal("♪ Song läuft");
-                        return;
-                    }
-                } else {
-                    heard = 0;
-                    if (age > 20000) {
-                        endExternal("Der Song ist nicht gestartet. Scanne noch einmal oder wähle einen anderen Dienst.");
-                        return;
-                    }
-                }
-                handler.postDelayed(this, 400);
-            }
-        };
+        external = new Attempt(artist, title, search, command);
         handler.post(external);
+    }
+
+    /**
+     * Startet den Song in der Musik-App: am liebsten über deren Suche und Antippen (dann stimmt der Song sicher),
+     * sonst mit Androids Befehl „Spiel dieses Lied“.
+     */
+    private final class Attempt implements Runnable {
+        private static final int STEP = 400;
+        private final String artist;
+        private final String title;
+        private final Intent search;
+        private final boolean command;
+        private final long begin = SystemClock.uptimeMillis();
+        private long launched; // 0 = noch nicht geöffnet
+        private boolean tapping;
+        private int taps;
+        private long lastTap;
+        private int heard;
+
+        Attempt(String artist, String title, Intent search, boolean command) {
+            this.artist = artist;
+            this.title = title;
+            this.search = search;
+            this.command = command;
+        }
+
+        @Override public void run() {
+            if (step()) handler.postDelayed(this, STEP);
+        }
+
+        private boolean open(Intent i, long now) {
+            launched = now;
+            externalStarted = true;
+            if (launch(i)) return true;
+            endExternal("Die App ließ sich nicht öffnen.");
+            return false;
+        }
+
+        private boolean step() {
+            long now = SystemClock.uptimeMillis();
+            if (launched == 0) {
+                // Erst wenn der alte Song verstummt ist, lässt sich der neue erkennen
+                if (audio.isMusicActive() && now - begin < 3000) return true;
+                tapping = search != null;
+                return open(tapping ? search : service.playIntent(artist, title), now);
+            }
+            if (audio.isMusicActive()) {
+                if (++heard < 3) return true;
+                endExternal("♪ Song läuft");
+                return false;
+            }
+            heard = 0;
+            Tapper tapper = Tapper.instance;
+            if (tapping && tapper != null && now - launched > 1200 && now - lastTap > 3500 && taps < 4) {
+                boolean hit = taps == 2 ? tapper.tapPlay(service.pkg) || tapper.tapSong(service.pkg, artist, title)
+                        : tapper.tapSong(service.pkg, artist, title);
+                if (hit) {
+                    taps++;
+                    lastTap = now;
+                }
+            }
+            if (now - launched < (tapping ? 18000 : 12000)) return true;
+            diagnosis = service.label + ", Antippen " + (tapping ? taps + "×" : "aus") + ", Spielbefehl " + command
+                    + ", Android " + android.os.Build.VERSION.SDK_INT + ", gesucht: " + Service.query(artist, title) + "\n"
+                    + (tapper == null ? "Bedienungshilfe aus" : tapper.describe(service.pkg));
+            if (tapping && command) {
+                tapping = false;
+                return open(service.playIntent(artist, title), now);
+            }
+            endExternal(tapper == null
+                    ? "Der Song ist nicht gestartet. Tippe auf „Automatik einrichten“, damit ich dort auf Play drücken kann."
+                    : "Der Song ist nicht gestartet. Mit „Diagnose kopieren“ lässt sich die Ursache finden.");
+            return false;
+        }
     }
 
     private boolean launch(Intent i) {
@@ -447,6 +553,7 @@ public class MainActivity extends ComponentActivity {
     private void endExternal(String message) {
         external = null;
         status.setText(message);
+        showService();
         startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         handler.postDelayed(() -> { if (external == null) hideCurtain(); }, 1000);
@@ -544,8 +651,7 @@ public class MainActivity extends ComponentActivity {
             try {
                 t = String.valueOf(new JSONTokener(raw).nextValue());
             } catch (JSONException ignored) { }
-            getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Diagnose", t));
-            Toast.makeText(this, "Diagnose kopiert", Toast.LENGTH_SHORT).show();
+            copy(t);
         });
     }
 

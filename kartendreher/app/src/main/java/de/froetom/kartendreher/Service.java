@@ -10,7 +10,7 @@ import android.provider.MediaStore;
 /** Musikdienste und die Wege, dort einen Song zu starten. */
 enum Service {
     /** Webplayer in dieser App, gesteuert von driver.js. */
-    QOBUZ_WEB("Qobuz (hier im Kartendreher)", null, "https://play.qobuz.com/search/tracks/"),
+    QOBUZ_WEB("Qobuz ohne App (Webplayer)", null, "https://play.qobuz.com/search/tracks/"),
     QOBUZ("Qobuz-App", "com.qobuz.music", "https://play.qobuz.com/search/tracks/"),
     SPOTIFY("Spotify", "com.spotify.music", "https://open.spotify.com/search/"),
     APPLE("Apple Music", "com.apple.android.music", "https://music.apple.com/de/search?term="),
@@ -45,6 +45,28 @@ enum Service {
         return pkg == null || playIntent("", "").resolveActivity(c.getPackageManager()) != null;
     }
 
+    /** Erste installierte Musik-App, sonst der eingebaute Qobuz-Webplayer. */
+    static Service detect(Context c) {
+        for (Service s : values()) if (s.pkg != null && s.installed(c)) return s;
+        return QOBUZ_WEB;
+    }
+
+    /** Suche direkt in der installierten App oder null, wenn sie keinen Suchaufruf annimmt. */
+    Intent appSearch(Context c, String artist, String title) {
+        String q = query(artist, title);
+        Intent[] ways = {
+                this == SPOTIFY ? new Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode(q))) : null,
+                new Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl + Uri.encode(q))),
+                new Intent(Intent.ACTION_SEARCH).putExtra(SearchManager.QUERY, q),
+        };
+        for (Intent i : ways) {
+            if (i == null) continue;
+            i.setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (i.resolveActivity(c.getPackageManager()) != null) return i;
+        }
+        return null;
+    }
+
     Intent playIntent(String artist, String title) {
         return new Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                 .setPackage(pkg)
@@ -57,10 +79,10 @@ enum Service {
 
     /** Suche in App oder Browser; Play muss man dort selbst drücken. */
     Intent searchIntent(Context c, String artist, String title) {
-        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl + Uri.encode(query(artist, title))))
+        Intent inApp = appSearch(c, artist, title);
+        return inApp != null ? inApp
+                : new Intent(Intent.ACTION_VIEW, Uri.parse(searchUrl + Uri.encode(query(artist, title))))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        Intent inApp = new Intent(i).setPackage(pkg);
-        return pkg != null && inApp.resolveActivity(c.getPackageManager()) != null ? inApp : i;
     }
 
     /** Zusätze wie „- 2019 Remaster“ und „(feat. X)“ stören die Suche. */

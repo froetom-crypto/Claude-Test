@@ -78,7 +78,7 @@ public class MainActivityTest {
             f.addCategory(Intent.CATEGORY_DEFAULT);
             pm.addIntentFilterForActivity(c, f);
         }
-        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", "SPOTIFY").commit();
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().clear().commit(); // keine Wahl: Spotify muss erkannt werden
     }
 
     @Test public void spotifyStartetVerdecktUndKartendreherKommtZurueck() throws Exception {
@@ -99,6 +99,32 @@ public class MainActivityTest {
         assertTrue(find(root, TextView.class, "Pause").isEnabled());
     }
 
+    @Test public void mitBedienungshilfeWirdInSpotifyGesucht() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        installSpotify(app, true);
+        IntentFilter f = new IntentFilter(Intent.ACTION_VIEW);
+        f.addCategory(Intent.CATEGORY_DEFAULT);
+        f.addDataScheme("spotify");
+        shadowOf(app.getPackageManager()).addIntentFilterForActivity(
+                new ComponentName("com.spotify.music", "com.spotify.music.Main"), f);
+        Tapper.instance = Robolectric.setupService(Tapper.class);
+        try {
+            MainActivity a = open("https://www.hitstergame.com/de/00276");
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+            assertEquals("spotify:search:Dolly%20Parton%20Jolene", shadowOf(a).getNextStartedActivity().getDataString());
+        } finally {
+            Tapper.instance = null;
+        }
+    }
+
+    @Test public void spotifyErkanntOhneQobuzHinweise() throws Exception {
+        installSpotify(RuntimeEnvironment.getApplication(), true);
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        assertTrue(find(root, TextView.class, "Spotify erkannt") != null);
+        assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
+        assertEquals(View.VISIBLE, find(root, TextView.class, "noch 2 Schritte").getVisibility());
+    }
+
     @Test public void startetDerSongNichtKommtEineMeldung() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
         MainActivity a = open("https://www.hitstergame.com/de/00276");
@@ -106,6 +132,7 @@ public class MainActivityTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
         }
         assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht gestartet") != null);
+        assertEquals(View.VISIBLE, find(a.getWindow().getDecorView(), TextView.class, "Diagnose kopieren").getVisibility());
     }
 
     @Test public void ohneAutomatikKommtErstEineWarnung() throws Exception {
@@ -113,7 +140,7 @@ public class MainActivityTest {
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
         assertEquals(null, shadowOf(a).getNextStartedActivity());
-        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht automatisch") != null);
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "nicht von selbst") != null);
     }
 
     @Test public void unbekannteAusgabe() {
