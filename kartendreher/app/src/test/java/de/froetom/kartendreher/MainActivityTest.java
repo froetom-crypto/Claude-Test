@@ -81,14 +81,15 @@ public class MainActivityTest {
         select("QOBUZ_WEB");
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         View root = a.getWindow().getDecorView();
-        assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
+        assertFalse(find(root, TextView.class, "Jolene").isShown());
         WebView web = find(root, WebView.class, null);
         String before = shadowOf(web).getLastEvaluatedJavascript();
         assertFalse(before != null && before.contains("Jolene"));
         shadowOf(web).getWebViewClient().onPageFinished(web, "https://play.qobuz.com/discover");
         assertTrue(shadowOf(web).getLastEvaluatedJavascript().endsWith("__kd.play(\"Dolly Parton\",\"Jolene\")"));
         find(root, TextView.class, "Auflösen").performClick();
-        assertEquals(View.VISIBLE, find(root, TextView.class, "Jolene").getVisibility());
+        assertTrue(find(root, TextView.class, "Jolene").isShown());
+        assertTrue(find(root, TextView.class, "1973").isShown());
     }
 
     private static void select(String service) {
@@ -112,7 +113,7 @@ public class MainActivityTest {
         View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
         assertTrue(find(root, TextView.class, "Song läuft") != null);
-        assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
+        assertFalse(find(root, TextView.class, "Jolene").isShown());
         find(root, TextView.class, "Pause").performClick();
         assertTrue(find(root, TextView.class, "Raten!") != null);
         find(root, TextView.class, "Abspielen").performClick();
@@ -171,7 +172,7 @@ public class MainActivityTest {
             if (shadowOf(w).getLastEvaluatedJavascriptCallback() != null) shadowOf(w).getLastEvaluatedJavascriptCallback().onReceiveValue("null");
         }
         assertTrue(find(root, TextView.class, "Hörprobe läuft") != null);
-        assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
+        assertFalse(find(root, TextView.class, "Jolene").isShown());
     }
 
     /** Nicht angemeldet: Scannen geht sofort, und die Hörprobe springt ein. */
@@ -257,7 +258,7 @@ public class MainActivityTest {
         View root = a.getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "Song läuft") != null);
         assertTrue(find(root, TextView.class, "Pause").isEnabled());
-        assertEquals(View.GONE, find(root, TextView.class, "The Clash").getVisibility());
+        assertFalse(find(root, TextView.class, "The Clash").isShown());
     }
 
     @Test public void scannenFragtErstNachDerErlaubnis() throws Exception {

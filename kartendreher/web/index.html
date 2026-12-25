@@ -5,22 +5,22 @@
 <meta name="robots" content="noindex">
 <meta name="claude:search" content="Begleiter für ein Musik-Kartenspiel: QR-Code einer Karte fotografieren oder scannen, den Song in Qobuz, Spotify, Apple Music oder einem anderen Musikdienst öffnen und danach Interpret, Titel und Jahr aufdecken. Kennt elf deutsche Ausgaben. Eine große Spielkarte mit Schallplatte auf dunkelgrünem Grund. Auch: Musikquiz, QR-Scanner, Spielleiter-Hilfe, Kartenscanner.">
 <style>
-:root{color-scheme:dark;--bg:#14211f;--ink:#f3eee2;--card:#0a1312;--act:#e8b04a;--on:#14211f;--line:#53655f}
+:root{color-scheme:dark;--bg:#12071f;--ink:#fff;--card:#07020f;--act:#ffe14a;--on:#12071f;--line:#a974ff}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.5 system-ui,sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(70vmax at 0 0,#e0157f80,#0000),radial-gradient(80vmax at 100% 100%,#0a6bff80,#0000),var(--bg);color:var(--ink);font:500 17px/1.5 system-ui,sans-serif}
 main{max-width:940px;margin:auto;padding:20px 16px 40px;display:grid;gap:22px}
 h1{font-size:32px;line-height:1.05;margin:0}
 p{margin:0}
 #card{background:var(--card);border-radius:22px;aspect-ratio:1;width:min(100%,380px);margin:auto;position:relative;overflow:hidden;display:grid;place-items:center;text-align:center}
 #card svg,#card video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#answer{padding:24px;display:grid;gap:10px;font-size:22px;line-height:1.2;overflow-wrap:anywhere}
-#year{font-size:84px;font-weight:700;line-height:1}
-#title{font-weight:700}
+#answer{position:absolute;inset:0;padding:24px 20px;display:grid;align-content:space-evenly;color:#12071f;background:linear-gradient(135deg,var(--c1,#ffe14a),var(--c2,#ff4fa3));animation:dreh .5s cubic-bezier(.3,1.5,.6,1);font-size:22px;line-height:1.2;overflow-wrap:anywhere}
+@keyframes dreh{from{transform:perspective(900px) rotateY(-90deg)}}#year{font-size:88px;font-weight:900;line-height:1}
+#title{font-style:italic;font-weight:600}#artist{font-weight:600}
 #side{display:grid;gap:12px;align-content:center}
 #status{font-size:19px;min-height:3em}
-button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;border-radius:14px;border:2px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
-.main{background:var(--act);border-color:var(--act);color:var(--on);font-size:20px;min-height:64px}
+button,.btn{font:inherit;font-weight:700;min-height:52px;padding:10px 18px;border-radius:40px;border:2px solid var(--line);background:#0003;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}
+.main{background:linear-gradient(90deg,#ffe14a,#ff4fa3);border-color:transparent;background-origin:border-box;color:var(--on);font-size:20px;min-height:64px}
 .row{display:flex;gap:12px}.row>*{flex:1}
 :focus-visible,input:focus-visible+.btn{outline:3px solid var(--ink);outline-offset:3px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
@@ -29,7 +29,7 @@ label span{display:block;font-size:15px}
 #number,select{font:inherit;font-size:18px;width:100%;height:52px;padding:0 14px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 small{font-size:14px}
 .spin{animation:spin 4s linear infinite}@keyframes spin{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+@media(prefers-reduced-motion:reduce){.spin,#answer{animation:none}}
 kbd{font:inherit;border:1px solid var(--line);border-radius:5px;padding:0 6px}#keys{display:none}
 @media(min-width:700px){main{grid-template-columns:1.1fr 1fr;gap:28px;padding-top:32px}h1,small,#keys{grid-column:1/-1}#card{width:min(100%,460px);margin-top:0}}
 @media(min-width:700px) and (hover:hover){#keys{display:block;font-size:15px}}
@@ -37,7 +37,7 @@ kbd{font:inherit;border:1px solid var(--line);border-radius:5px;padding:0 6px}#k
 <main>
 <h1>Kartendreher</h1>
 <div id="card">
-<svg id="disc" viewBox="0 0 200 200" role="img" aria-label="Schallplatte, der Song bleibt geheim"><circle cx="100" cy="100" r="92" fill="#050a09" stroke="#2b3b37"/><path d="M100 100 41 29a92 92 0 0 1 39-19zM100 100l59 71a92 92 0 0 1-39 19z" fill="#fff" opacity=".13"/><g fill="none" stroke="#3a4b47"><circle cx="100" cy="100" r="82"/><circle cx="100" cy="100" r="73"/><circle cx="100" cy="100" r="64"/><circle cx="100" cy="100" r="55"/><circle cx="100" cy="100" r="46"/></g><circle cx="100" cy="100" r="35" fill="#e8b04a"/><text x="100" y="116" text-anchor="middle" font-size="45" font-weight="700" fill="#14211f" font-family="inherit">?</text></svg>
+<svg id="disc" viewBox="0 0 200 200" role="img" aria-label="Verdeckte Karte, der Song bleibt geheim"><g fill="none" stroke-width="2" stroke-linecap="round"><circle cx="100" cy="100" r="45.0" stroke="#ff4fa3" stroke-dasharray="165 118" transform="rotate(0 100 100)"/><circle cx="100" cy="100" r="52.4" stroke="#2be4ff" stroke-dasharray="241 89" transform="rotate(67 100 100)"/><circle cx="100" cy="100" r="59.8" stroke="#ffe14a" stroke-dasharray="236 140" transform="rotate(134 100 100)"/><circle cx="100" cy="100" r="67.2" stroke="#a974ff" stroke-dasharray="327 95" transform="rotate(201 100 100)"/><circle cx="100" cy="100" r="74.6" stroke="#8cff6b" stroke-dasharray="315 154" transform="rotate(268 100 100)"/><circle cx="100" cy="100" r="82.0" stroke="#ff9a3d" stroke-dasharray="422 93" transform="rotate(335 100 100)"/><circle cx="100" cy="100" r="89.4" stroke="#ff4fa3" stroke-dasharray="403 159" transform="rotate(402 100 100)"/><path d="M77.0 91v18" stroke="#ff4fa3" stroke-width="7"/><path d="M88.5 83v34" stroke="#2be4ff" stroke-width="7"/><path d="M100.0 76v48" stroke="#ffe14a" stroke-width="7"/><path d="M111.5 83v34" stroke="#a974ff" stroke-width="7"/><path d="M123.0 91v18" stroke="#8cff6b" stroke-width="7"/></g></svg>
 <div id="answer" hidden><span id="artist"></span><span id="year"></span><span id="title"></span><a id="store" target="_blank" rel="noopener" style="color:inherit;font-size:15px" hidden>Hörprobe von Apple Music: Song ansehen</a></div>
 <video id="video" playsinline muted hidden></video>
 </div>
@@ -136,6 +136,7 @@ function showClip() {
   say(audio.paused && revealed ? 'Scanne die nächste Karte.' : audio.paused ? 'Raten! Danach „Auflösen“ antippen.' : '♪ Song läuft');
 }
 for (const e of ['play', 'pause', 'ended']) audio.addEventListener(e, showClip);
+const FRONTS = [['#ffe14a', '#ff4fa3'], ['#2be4ff', '#a974ff'], ['#ff9a3d', '#ffe14a'], ['#8cff6b', '#2be4ff'], ['#ff4fa3', '#ff9a3d'], ['#a974ff', '#ff4fa3']]; // wie in SongCard.java
 function render() {
   const c = CARDS[current];
   $('play').style.display = c ? 'grid' : 'none';
@@ -156,6 +157,7 @@ function render() {
   $('open2').hidden = s !== 'qobuz';
   $('open2').href = 'https://play.qobuz.com/';
   // Lösung erst beim Aufdecken in die Seite schreiben
+  if (revealed) { const [c1, c2] = FRONTS[current.split('/')[1] % FRONTS.length]; $('answer').style.setProperty('--c1', c1); $('answer').style.setProperty('--c2', c2); }
   [$('artist').textContent, $('title').textContent, $('year').textContent] = revealed ? c : ['', '', ''];
 }
 async function choose(edition, n, text) {

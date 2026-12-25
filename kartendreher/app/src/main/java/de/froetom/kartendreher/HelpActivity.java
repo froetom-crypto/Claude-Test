@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
@@ -93,8 +94,7 @@ public class HelpActivity extends Activity {
         Button play = new Button(this);
         play.setText("▶  Als Video ansehen");
         play.setAllCaps(false);
-        play.setTextSize(18);
-        play.setMinHeight(dp(56));
+        MainActivity.style(play, SongCard.YELLOW, SongCard.PINK, SongCard.NIGHT);
         play.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class).putExtra(CHAPTER, chapter).putExtra(VIDEO, true)));
         LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, -2);
         wide.topMargin = dp(14);
@@ -105,18 +105,23 @@ public class HelpActivity extends Activity {
             list.addView(text((i + 1) + ". " + s.getString("titel"), 22, 32));
             list.addView(text(s.getString("text"), 18, 6));
             ImageView picture = new ImageView(this);
+            Bitmap image;
             try (InputStream in = getAssets().open("anleitung/" + s.getString("bild"))) {
-                picture.setImageBitmap(BitmapFactory.decodeStream(in));
+                image = BitmapFactory.decodeStream(in);
             }
+            picture.setImageBitmap(image);
             picture.setAdjustViewBounds(true);
             picture.setContentDescription("Bild zu Schritt " + (i + 1));
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(230), dp(498));
+            // Handybilder sind schmal und hoch, Tischbilder dürfen breiter sein
+            int width = image.getHeight() * 3 > image.getWidth() * 5 ? 230 : 310;
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(width), dp(width * image.getHeight() / image.getWidth()));
             p.gravity = Gravity.CENTER_HORIZONTAL;
             p.topMargin = dp(14);
             list.addView(picture, p);
         }
         ScrollView scroll = new ScrollView(this);
         scroll.setFitsSystemWindows(true);
+        scroll.setBackground(new NeonBackground());
         scroll.addView(list);
         setContentView(scroll);
     }
@@ -125,7 +130,7 @@ public class HelpActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(sp);
-        t.setTextColor(0xFFF7EFDC);
+        t.setTextColor(Color.WHITE);
         t.setPadding(0, dp(above), 0, 0);
         return t;
     }

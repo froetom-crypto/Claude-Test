@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.PixelFormat;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
@@ -69,17 +70,14 @@ import java.util.Map;
 public class MainActivity extends ComponentActivity {
     private static final String HOME = "https://play.qobuz.com/";
     private static final String FORGOT = "https://www.qobuz.com/signin/forget-password";
-    private static final int BG = Color.rgb(0x14, 0x21, 0x1F);
-    private static final int ACCENT = Color.rgb(0xE8, 0xB0, 0x4A);
-    private static final int LINE = Color.rgb(0x53, 0x65, 0x5F);
-    private static final int TEXT = Color.rgb(0xF3, 0xEE, 0xE2);
+    private static final int BG = SongCard.NIGHT;
+    private static final int TEXT = Color.WHITE;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private WebView web;
     private View cover;
     private View backBar;
     private TextView status;
-    private TextView solution;
     private Button playPause;
     private Button reveal;
     private final Map<String, JSONArray> cards = new HashMap<>(); // "de-aaaa0012/237"
@@ -96,7 +94,7 @@ public class MainActivity extends ComponentActivity {
     private AudioManager audio;
     View curtain; // Vorhang über der fremden Musik-App
     private TextView curtainText;
-    private DiscView disc;
+    private SongCard songCard;
     private boolean resumed;
     private final Runnable comeBack = this::comeBack;
     private Runnable external; // laufender Startversuch in einer fremden App
@@ -209,25 +207,22 @@ public class MainActivity extends ComponentActivity {
 
     private View gameSide() {
         LinearLayout box = column();
-        box.setBackgroundColor(BG);
+        box.setBackground(new NeonBackground());
         box.setGravity(Gravity.CENTER);
         int p = dp(24);
         box.setPadding(p, p, p, p);
         box.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
-        disc = new DiscView(this);
-        box.addView(disc, new LinearLayout.LayoutParams(-1, 0, 1));
+        songCard = new SongCard(this);
+        box.addView(songCard, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text(20);
         status.setPadding(0, dp(16), 0, dp(16));
-        solution = text(26);
-        solution.setVisibility(View.GONE);
         box.addView(status);
-        box.addView(solution);
         Button scan = button("Karte scannen", v -> {
             // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
             if (missingSteps() > 0) askForCurtain();
             else scan();
         });
-        style(scan, ACCENT, BG);
+        style(scan, SongCard.YELLOW, SongCard.PINK, BG);
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
         services = new Spinner(this);
@@ -246,22 +241,26 @@ public class MainActivity extends ComponentActivity {
             } else if (service == Service.QOBUZ_WEB) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
             else mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
         });
-        reveal = button("Auflösen", v -> showSolution(solution.getVisibility() != View.VISIBLE));
+        reveal = button("Auflösen", v -> showSolution(!songCard.open()));
         show(playPause, false);
         show(reveal, false);
-        box.addView(playPause, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(reveal, new LinearLayout.LayoutParams(-1, -2));
+        style(playPause, Color.TRANSPARENT, SongCard.CYAN, TEXT);
+        style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
+        box.addView(row(playPause, reveal));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(services, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.addView(services, new LinearLayout.LayoutParams(0, -2, 1));
+        bottom.addView(button("Anleitung", v -> askHelp()), new LinearLayout.LayoutParams(-2, -2));
+        box.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(button("Anleitung", v -> askHelp()), new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
 
     private void showSolution(boolean show) {
-        solution.setVisibility(show ? View.VISIBLE : View.GONE);
+        songCard.flip(show);
         reveal.setText(show ? "Verdecken" : "Auflösen");
     }
 
@@ -322,28 +321,44 @@ public class MainActivity extends ComponentActivity {
         return t;
     }
 
+    /** Zwei Knöpfe nebeneinander; ist nur einer sichtbar, nimmt er die ganze Breite. */
+    private LinearLayout row(Button a, Button b) {
+        LinearLayout l = new LinearLayout(this);
+        for (Button x : new Button[] {a, b}) {
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            p.setMargins(dp(4), 0, dp(4), 0);
+            l.addView(x, p);
+        }
+        return l;
+    }
+
     private Button button(String label, View.OnClickListener l) {
         Button b = new Button(this);
         b.setText(label);
         b.setAllCaps(false);
-        style(b, Color.TRANSPARENT, TEXT);
+        style(b, Color.TRANSPARENT, SongCard.VIOLET, TEXT);
         b.setOnClickListener(l);
         return b;
     }
 
-    private void style(Button b, int fill, int ink) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setCornerRadius(dp(14));
-        shape.setColor(fill);
-        if (fill == Color.TRANSPARENT) shape.setStroke(dp(2), LINE);
+    /** Gefüllt mit Farbverlauf von fill nach line, oder durchsichtig mit Neonrand in line. */
+    static void style(Button b, int fill, int line, int ink) {
+        float d = b.getResources().getDisplayMetrics().density;
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                fill == Color.TRANSPARENT ? new int[] {0x33000000, 0x33000000} : new int[] {fill, line});
+        shape.setCornerRadius(40 * d);
+        if (fill == Color.TRANSPARENT) shape.setStroke(Math.round(2 * d), line);
         GradientDrawable mask = new GradientDrawable();
-        mask.setCornerRadius(dp(14));
+        mask.setCornerRadius(40 * d);
         mask.setColor(Color.WHITE);
         b.setTextColor(ink);
         b.setTextSize(17);
-        b.setMinHeight(dp(52));
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setMinHeight(Math.round(56 * d));
         b.setStateListAnimator(null);
-        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), shape, mask), 0, dp(5), 0, dp(5)));
+        int side = Math.round(18 * d);
+        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), shape, mask), 0, Math.round(5 * d), 0, Math.round(5 * d)));
+        b.setPadding(side, 0, side, 0);
     }
 
     /** Knöpfe nur zeigen, wenn sie etwas bewirken. */
@@ -390,7 +405,7 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         card = found;
-        solution.setText(card.optString(2) + "\n" + card.optString(3) + "\n" + card.optString(4));
+        songCard.set(card.optString(2), card.optString(3), card.optString(4), card.optInt(1));
         show(reveal, true);
         status.setText("Song wird gesucht …");
         if (service == Service.CLIP) {
@@ -440,7 +455,7 @@ public class MainActivity extends ComponentActivity {
             @Override public void started() { showClip(); }
             @Override public void failed(String message) {
                 status.setText(message);
-                disc.spin(false);
+                songCard.play(false);
                 playPause.setText("Noch einmal versuchen");
                 show(playPause, true);
             }
@@ -469,7 +484,7 @@ public class MainActivity extends ComponentActivity {
         loginNeeded = s.optBoolean("login");
         if (card == null || fallback != null) return;
         playing = s.optBoolean("playing");
-        disc.spin(playing);
+        songCard.play(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         String state = s.optString("state");
         show(playPause, "done".equals(state));
@@ -487,12 +502,12 @@ public class MainActivity extends ComponentActivity {
     private void showClip() {
         if (!clip.active()) return;
         playing = clip.playing();
-        disc.spin(playing);
+        songCard.play(playing);
         show(playPause, true);
         playPause.setText(playing ? "Pause" : "Abspielen");
         boolean mute = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
         status.setText(playing && mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste."
-                : !playing ? (solution.getVisibility() == View.VISIBLE ? "Scanne die nächste Karte." : "Raten! Danach „Auflösen“ antippen.")
+                : !playing ? (songCard.open() ? "Scanne die nächste Karte." : "Raten! Danach „Auflösen“ antippen.")
                 : fallback == null ? "♪ Song läuft" : "♪ Hörprobe läuft\n" + fallback);
     }
 
@@ -579,7 +594,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void stopMusic() {
-        disc.spin(false);
+        songCard.play(false);
         cancelExternal();
         clip.stop();
         js("window.__kd && __kd.stop()", null);
@@ -685,7 +700,7 @@ public class MainActivity extends ComponentActivity {
     private void showExternalPlaying() {
         if (card == null || external != null) return;
         playing = audio.isMusicActive();
-        disc.spin(playing);
+        songCard.play(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         show(playPause, true);
         if (playing) status.setText("♪ Song läuft");
@@ -694,11 +709,11 @@ public class MainActivity extends ComponentActivity {
     private void showCurtain() {
         if (curtain != null) return;
         LinearLayout box = column();
-        box.setBackgroundColor(BG);
+        box.setBackground(new NeonBackground());
         box.setGravity(Gravity.CENTER);
         box.setPadding(dp(24), dp(24), dp(24), dp(24));
-        DiscView d = new DiscView(this);
-        d.spin(true);
+        SongCard d = new SongCard(this);
+        d.play(true);
         box.addView(d, new LinearLayout.LayoutParams(-1, 0, 1));
         curtainText = text(24);
         curtainText.setPadding(0, dp(16), 0, dp(24));

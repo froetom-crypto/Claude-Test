@@ -84,7 +84,7 @@
    },
    {
     "titel": "QR-Code ins Bild halten",
-    "text": "Die App erkennt den Code von selbst. Du musst nichts drücken.",
+    "text": "Halte die echte Karte vor die Kamera. Die App erkennt den Code von selbst.",
     "bild": "3-3.webp"
    },
    {
@@ -98,29 +98,34 @@
   "titel": "So läuft eine Runde",
   "schritte": [
    {
-    "titel": "Startkarte hinlegen",
-    "text": "Jede Person legt eine Karte mit der Jahreszahl nach oben vor sich. Das ist der Anfang der Zeitreihe.",
+    "titel": "Echte Karten, ein Handy",
+    "text": "Ihr spielt mit euren echten Karten auf dem Tisch. Ein Handy mit der App reicht für alle: Es spielt nur die Musik.",
     "bild": "4-1.webp"
    },
    {
-    "titel": "Hören und einordnen",
-    "text": "Wer dran ist, scannt eine neue Karte und legt sie verdeckt in die Reihe: früher, dazwischen oder später.",
+    "titel": "Startkarte hinlegen",
+    "text": "Jede Person legt eine echte Karte vor sich auf den Tisch, mit der Jahreszahl nach oben.",
     "bild": "4-2.webp"
+   },
+   {
+    "titel": "Hören und einordnen",
+    "text": "Scanne eine neue Karte und hör zu. Lege die echte Karte dann verdeckt in deine Reihe auf dem Tisch: früher, dazwischen oder später.",
+    "bild": "4-3.webp"
    },
    {
     "titel": "Auflösen",
     "text": "Tippe auf „Auflösen“ oder drehe die Karte um.",
-    "bild": "4-3.webp"
-   },
-   {
-    "titel": "Jahr vergleichen",
-    "text": "Du siehst Interpret, Titel und Jahr. „Karte scannen“ startet die nächste Runde.",
     "bild": "4-4.webp"
    },
    {
-    "titel": "Karte behalten",
-    "text": "Stimmt die Stelle, bleibt die Karte liegen. Sonst kommt sie weg. Wer zuerst zehn Karten hat, gewinnt.",
+    "titel": "Jahr vergleichen",
+    "text": "Die Karte in der App dreht sich um: Interpret, Jahr und Titel. „Karte scannen“ startet die nächste Runde.",
     "bild": "4-5.webp"
+   },
+   {
+    "titel": "Karte behalten",
+    "text": "Stimmt die Stelle, bleibt die Karte in deiner Reihe liegen. Sonst kommt sie weg. Wer zuerst zehn Karten auf dem Tisch hat, gewinnt.",
+    "bild": "4-6.webp"
    }
   ]
  },

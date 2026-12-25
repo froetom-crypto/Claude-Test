@@ -7,7 +7,7 @@ import android.provider.MediaStore;
 
 /** Musikdienste, bei denen ein Song von selbst startet. */
 enum Service {
-    CLIP("Hörprobe (30 Sekunden)", null),
+    CLIP("Hörprobe (30 s)", null),
     /** Webplayer in dieser App, gesteuert von driver.js. */
     QOBUZ_WEB("Qobuz (ganze Songs, mit Abo)", null),
     // Die Apps von Qobuz und Spotify fehlen absichtlich: Sie nehmen den Abspielbefehl an, starten aber nichts (auf einem Handy geprüft)

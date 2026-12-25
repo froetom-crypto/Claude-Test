@@ -29,4 +29,4 @@ Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
 
 ## Anleitung
 
-Fünf Kapitel als PDF und Video in `anleitung/`. In der App stehen dieselben Kapitel hinter dem Knopf „Anleitung“ (`HelpActivity`, `assets/anleitung/`, `res/raw/kapitel*.mp4`). Bilder: Android 14; Samsung-Menüs und Download sind nachgezeichnet. Sprecherstimme: Piper mit der Stimme „Thorsten“ (CC0).
+Fünf Kapitel als PDF und Video in `anleitung/`. In der App stehen dieselben Kapitel hinter dem Knopf „Anleitung“ (`HelpActivity`, `assets/anleitung/`, `res/raw/kapitel*.mp4`). Installation: Android 14; Samsung-Menüs, Download und Spieltisch sind nachgezeichnet. Sprecherstimme: Supertonic 3 (Stimme 1).
