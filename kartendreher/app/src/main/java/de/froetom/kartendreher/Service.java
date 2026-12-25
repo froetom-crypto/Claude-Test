@@ -10,7 +10,7 @@ import android.provider.MediaStore;
 /** Musikdienste und die Wege, dort einen Song zu starten. */
 enum Service {
     /** Webplayer in dieser App, gesteuert von driver.js. */
-    QOBUZ_WEB("Qobuz ohne App (Webplayer)", null, "https://play.qobuz.com/search/tracks/"),
+    QOBUZ_WEB("Qobuz (ohne App, empfohlen)", null, "https://play.qobuz.com/search/tracks/"),
     QOBUZ("Qobuz-App", "com.qobuz.music", "https://play.qobuz.com/search/tracks/"),
     SPOTIFY("Spotify", "com.spotify.music", "https://open.spotify.com/search/"),
     APPLE("Apple Music", "com.apple.android.music", "https://music.apple.com/de/search?term="),
@@ -43,12 +43,6 @@ enum Service {
     /** Nimmt die App Androids Befehl „Spiel dieses Lied“ an? */
     boolean startsItself(Context c) {
         return pkg == null || playIntent("", "").resolveActivity(c.getPackageManager()) != null;
-    }
-
-    /** Erste installierte Musik-App, sonst der eingebaute Qobuz-Webplayer. */
-    static Service detect(Context c) {
-        for (Service s : values()) if (s.pkg != null && s.installed(c)) return s;
-        return QOBUZ_WEB;
     }
 
     /** Suche direkt in der installierten App oder null, wenn sie keinen Suchaufruf annimmt. */

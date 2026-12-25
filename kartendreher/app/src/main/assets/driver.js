@@ -171,7 +171,7 @@
     pause,
     resume,
     stop() { sessionStorage.removeItem(KEY); pause(); },
-    status() { const j = load(); return JSON.stringify({ state: j ? j.state : 'idle', playing: isPlaying() }); },
+    status() { const j = load(); return JSON.stringify({ state: j ? j.state : 'idle', playing: isPlaying(), login: needsLogin() }); },
     // Nur Aufbau der Seite, keine Kontodaten: Klassennamen und Zustand
     diagnose() {
       const cls = {};

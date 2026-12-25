@@ -92,6 +92,7 @@ public class MainActivity extends ComponentActivity {
     private boolean externalStarted;
     private String diagnosis; // Bildschirm der Musik-App beim letzten Fehlschlag
     private boolean webLoaded;
+    private boolean loginNeeded;
     private String hint;
     private final List<Service> offered = new ArrayList<>();
     private Button openQobuz;
@@ -139,7 +140,9 @@ public class MainActivity extends ComponentActivity {
             }
         });
         fillServices();
-        if (state == null) openCard(getIntent());
+        if (state != null) return;
+        openCard(getIntent());
+        if (card == null && !prefs().contains("service")) askForService();
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -213,7 +216,11 @@ public class MainActivity extends ComponentActivity {
         box.addView(solution);
         Button scan = button("Karte scannen", v -> {
             // Ohne die beiden Erlaubnisse würde die Karte erkannt, aber kein Song starten
-            if (missingSteps() > 0) setUp(true); else scan();
+            if (missingSteps() > 0) setUp(true);
+            else if (service.pkg == null && loginNeeded) {
+                showGame(false);
+                Toast.makeText(this, "Melde dich einmal bei Qobuz an und tippe dann unten auf „Zum Spiel“.", Toast.LENGTH_LONG).show();
+            } else scan();
         });
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
@@ -346,7 +353,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void showStatus(String raw) {
-        if (card == null || raw == null || "null".equals(raw)) return;
+        if (raw == null || "null".equals(raw)) return;
         JSONObject s;
         try {
             // evaluateJavascript liefert den zurückgegebenen JSON-Text noch einmal als JSON-String
@@ -354,6 +361,8 @@ public class MainActivity extends ComponentActivity {
         } catch (JSONException | ClassCastException e) {
             return;
         }
+        loginNeeded = s.optBoolean("login");
+        if (card == null) return;
         playing = s.optBoolean("playing");
         disc.spin(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
@@ -376,7 +385,7 @@ public class MainActivity extends ComponentActivity {
         return getSharedPreferences("app", MODE_PRIVATE);
     }
 
-    /** Nur Dienste, die auf diesem Handy gehen; ohne eigene Wahl die erkannte App. */
+    /** Nur Dienste, die auf diesem Handy gehen; ohne eigene Wahl der Qobuz-Webplayer. */
     private void fillServices() {
         offered.clear();
         for (Service s : Service.values()) if (s.installed(this)) offered.add(s);
@@ -384,7 +393,7 @@ public class MainActivity extends ComponentActivity {
         try {
             saved = Service.valueOf(prefs().getString("service", ""));
         } catch (IllegalArgumentException ignored) { }
-        service = saved != null && offered.contains(saved) ? saved : Service.detect(this);
+        service = saved != null && offered.contains(saved) ? saved : Service.QOBUZ_WEB;
         String[] names = new String[offered.size()];
         for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label;
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
@@ -392,6 +401,18 @@ public class MainActivity extends ComponentActivity {
         services.setAdapter(a);
         services.setSelection(offered.indexOf(service));
         showService();
+    }
+
+    private void askForService() {
+        String[] names = new String[offered.size()];
+        for (int i = 0; i < names.length; i++) names[i] = offered.get(i).label;
+        new AlertDialog.Builder(this)
+                .setTitle("Womit möchtest du die Songs abspielen?")
+                .setItems(names, (d, i) -> {
+                    prefs().edit().putString("service", offered.get(i).name()).apply();
+                    services.setSelection(i);
+                })
+                .show();
     }
 
     private void choose(Service s) {
@@ -423,7 +444,7 @@ public class MainActivity extends ComponentActivity {
         // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
         hint = web ? "Einmalig: „Qobuz öffnen“ und dort anmelden. Danach eine Karte scannen."
-                : missing > 0 ? service.label + " erkannt. Richte einmalig die Automatik ein, dann startet jeder Song von selbst."
+                : missing > 0 ? service.label + " gewählt. Richte einmalig die Automatik ein, dann startet jeder Song von selbst."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
     }

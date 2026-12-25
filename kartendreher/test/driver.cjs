@@ -84,7 +84,7 @@ if (location.pathname.startsWith('/search/tracks/')) show(decodeURIComponent(loc
   await run('Ohne Suchfeld: Suche über die Adresse, Auftrag übersteht Neuladen', { rows: abba, noInput: true }, ['ABBA', 'Waterloo'], { state: 'done', played: 'Waterloo|ABBA' });
   await run('Start per Doppelklick', { rows: abba, dbl: true }, ['ABBA', 'Waterloo'], { state: 'done', played: 'Waterloo|ABBA' });
   await run('Falscher Interpret wird nicht gespielt', { rows: [['Jolene', 'Unbekannte Band']] }, ['Dolly Parton', 'Jolene'], { state: 'notfound' });
-  await run('Nicht angemeldet', { rows: [], login: true }, ['ABBA', 'Waterloo'], { state: 'login' });
+  await run('Nicht angemeldet', { rows: [], login: true }, ['ABBA', 'Waterloo'], { state: 'login', after: async (p) => assert.equal(JSON.parse(await p.evaluate(() => __kd.status())).login, true) });
 
   // Jede Karte muss ihre eigene Zeile erkennen
   const page = await browser.newPage();

@@ -84,7 +84,7 @@ public class MainActivityTest {
             f.addCategory(Intent.CATEGORY_DEFAULT);
             pm.addIntentFilterForActivity(c, f);
         }
-        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().clear().commit(); // keine Wahl: Spotify muss erkannt werden
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", "SPOTIFY").commit();
     }
 
     @Test public void spotifyStartetVerdecktUndKartendreherKommtZurueck() throws Exception {
@@ -130,6 +130,19 @@ public class MainActivityTest {
         }
     }
 
+    @Test public void ersterStartFragtNachDemDienstUndNimmtSonstQobuz() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        installSpotify(app, true);
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().clear().commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        assertEquals(2, shadowOf(ShadowAlertDialog.getLatestAlertDialog()).getItems().length);
+        assertEquals(View.VISIBLE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
+        assertEquals(View.GONE, find(root, TextView.class, "Automatik einrichten").getVisibility());
+        shadowOf(ShadowAlertDialog.getLatestAlertDialog()).clickOnItem(1);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(find(root, TextView.class, "Spotify gewählt") != null);
+    }
+
     @Test public void ohneVorhangWirdNichtsGeoeffnet() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
         ShadowSettings.setCanDrawOverlays(false);
@@ -170,10 +183,10 @@ public class MainActivityTest {
         }
     }
 
-    @Test public void spotifyErkanntOhneQobuzHinweise() throws Exception {
+    @Test public void spotifyGewaehltOhneQobuzHinweise() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-        assertTrue(find(root, TextView.class, "Spotify erkannt") != null);
+        assertTrue(find(root, TextView.class, "Spotify gewählt") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
         assertEquals(View.VISIBLE, find(root, TextView.class, "noch 2 Schritte").getVisibility());
     }
