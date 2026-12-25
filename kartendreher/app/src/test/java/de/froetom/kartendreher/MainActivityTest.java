@@ -11,6 +11,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Looper;
@@ -25,10 +27,13 @@ import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowSettings;
 
+import java.io.FileOutputStream;
 import java.time.Duration;
 
 /** Startet die echte Oberfläche, aber ohne echte Webseite. */
@@ -59,7 +64,7 @@ public class MainActivityTest {
     @Test public void karteAlsLinkWartetAufDenWebplayerUndBleibtVerdeckt() {
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         View root = a.getWindow().getDecorView();
-        assertEquals(View.INVISIBLE, find(root, TextView.class, "Jolene").getVisibility());
+        assertEquals(View.GONE, find(root, TextView.class, "Jolene").getVisibility());
         WebView web = find(root, WebView.class, null);
         String before = shadowOf(web).getLastEvaluatedJavascript();
         assertFalse(before != null && before.contains("Jolene"));
@@ -85,18 +90,47 @@ public class MainActivityTest {
         Application app = RuntimeEnvironment.getApplication();
         installSpotify(app, true);
         ShadowSettings.setCanDrawOverlays(true);
-        MainActivity a = open("https://www.hitstergame.com/de/aaaa0054/00500");
+        Intent card = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500"));
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class, card).setup();
+        MainActivity a = c.get();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
         Intent i = shadowOf(a).getNextStartedActivity();
         assertEquals("com.spotify.music", i.getPackage());
         assertEquals("The Clash Should I Stay or Should I Go", i.getStringExtra(SearchManager.QUERY));
-        View root = a.getWindow().getDecorView();
-        assertTrue(find(root, TextView.class, "wird gestartet") != null);
+        c.pause(); // Spotify liegt jetzt vorn
         shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
         assertEquals(MainActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertTrue("Vorhang bleibt, solange Spotify vorn ist", a.curtain != null);
+        assertEquals(null, find(a.curtain, TextView.class, "Clash"));
+        c.resume();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertEquals(null, a.curtain);
+        View root = a.getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "Song läuft") != null);
         assertTrue(find(root, TextView.class, "Pause").isEnabled());
+        assertEquals(View.GONE, find(root, TextView.class, "The Clash").getVisibility());
+    }
+
+    @Test public void ohneVorhangWirdNichtsGeoeffnet() throws Exception {
+        installSpotify(RuntimeEnvironment.getApplication(), true);
+        ShadowSettings.setCanDrawOverlays(false);
+        MainActivity a = open("https://www.hitstergame.com/de/00276");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(sdk = 34, qualifiers = "w390dp-h800dp-xhdpi")
+    public void ansichtZeichnen() throws Exception {
+        installSpotify(RuntimeEnvironment.getApplication(), true);
+        ShadowSettings.setCanDrawOverlays(true);
+        View root = open("https://www.hitstergame.com/de/00276").getWindow().getDecorView();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300));
+        Bitmap b = Bitmap.createBitmap(root.getWidth(), root.getHeight(), Bitmap.Config.ARGB_8888);
+        root.draw(new Canvas(b));
+        try (FileOutputStream out = new FileOutputStream("build/ansicht.png")) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
     }
 
     @Test public void mitBedienungshilfeWirdInSpotifyGesucht() throws Exception {
@@ -107,6 +141,7 @@ public class MainActivityTest {
         f.addDataScheme("spotify");
         shadowOf(app.getPackageManager()).addIntentFilterForActivity(
                 new ComponentName("com.spotify.music", "com.spotify.music.Main"), f);
+        ShadowSettings.setCanDrawOverlays(true);
         Tapper.instance = Robolectric.setupService(Tapper.class);
         try {
             MainActivity a = open("https://www.hitstergame.com/de/00276");
@@ -127,6 +162,7 @@ public class MainActivityTest {
 
     @Test public void startetDerSongNichtKommtEineMeldung() throws Exception {
         installSpotify(RuntimeEnvironment.getApplication(), true);
+        ShadowSettings.setCanDrawOverlays(true);
         MainActivity a = open("https://www.hitstergame.com/de/00276");
         for (int n = 0; n < 60; n++) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));

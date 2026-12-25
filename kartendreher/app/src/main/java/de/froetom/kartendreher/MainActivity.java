@@ -83,7 +83,11 @@ public class MainActivity extends ComponentActivity {
     private Spinner services;
     private Service service = Service.QOBUZ_WEB;
     private AudioManager audio;
-    private View curtain; // Vorhang über der fremden Musik-App
+    View curtain; // Vorhang über der fremden Musik-App
+    private TextView curtainText;
+    private DiscView disc;
+    private boolean resumed;
+    private final Runnable comeBack = this::comeBack;
     private Runnable external; // laufender Startversuch in einer fremden App
     private boolean externalStarted;
     private String diagnosis; // Bildschirm der Musik-App beim letzten Fehlschlag
@@ -156,6 +160,16 @@ public class MainActivity extends ComponentActivity {
         handler.post(poll);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
+    }
+
     @Override protected void onStop() {
         handler.removeCallbacks(poll);
         super.onStop();
@@ -189,9 +203,12 @@ public class MainActivity extends ComponentActivity {
         int p = dp(24);
         box.setPadding(p, p, p, p);
         box.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
+        disc = new DiscView(this);
+        box.addView(disc, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text(20);
+        status.setPadding(0, dp(16), 0, dp(16));
         solution = text(26);
-        solution.setVisibility(View.INVISIBLE);
+        solution.setVisibility(View.GONE);
         box.addView(status);
         box.addView(solution);
         Button scan = button("Karte scannen", v -> scan());
@@ -210,7 +227,7 @@ public class MainActivity extends ComponentActivity {
             if (service.pkg == null) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
             else mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
         });
-        reveal = button("Auflösen", v -> solution.setVisibility(View.VISIBLE));
+        reveal = button("Auflösen", v -> showSolution(solution.getVisibility() != View.VISIBLE));
         playPause.setEnabled(false);
         reveal.setEnabled(false);
         box.addView(playPause, new LinearLayout.LayoutParams(-1, -2));
@@ -220,6 +237,11 @@ public class MainActivity extends ComponentActivity {
         diagnose = button("Diagnose kopieren", v -> copy(diagnosis));
         for (Button b : new Button[] {openQobuz, setup, diagnose}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         return box;
+    }
+
+    private void showSolution(boolean show) {
+        solution.setVisibility(show ? View.VISIBLE : View.GONE);
+        reveal.setText(show ? "Verdecken" : "Auflösen");
     }
 
     private void askShowQobuz() {
@@ -288,7 +310,7 @@ public class MainActivity extends ComponentActivity {
         card = null;
         pending = null;
         stopMusic();
-        solution.setVisibility(View.INVISIBLE);
+        showSolution(false);
         reveal.setEnabled(false);
         playPause.setEnabled(false);
         CardCode code = CardCode.parse(content);
@@ -330,6 +352,7 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         playing = s.optBoolean("playing");
+        disc.spin(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         String state = s.optString("state");
         playPause.setEnabled("done".equals(state));
@@ -374,7 +397,7 @@ public class MainActivity extends ComponentActivity {
         service = s;
         prefs().edit().putString("service", s.name()).apply();
         card = null;
-        solution.setVisibility(View.INVISIBLE);
+        showSolution(false);
         reveal.setEnabled(false);
         playPause.setEnabled(false);
         diagnosis = null;
@@ -430,7 +453,7 @@ public class MainActivity extends ComponentActivity {
                         + "braucht der Kartendreher die Erlaubnis „Über anderen Apps einblenden“.")
                 .setPositiveButton("Erlauben", (d, w) -> startActivity(new Intent(
                         Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
-                .setNegativeButton("Ohne Verdecken", null)
+                .setNegativeButton("Später", null)
                 .show();
     }
 
@@ -440,6 +463,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void stopMusic() {
+        disc.spin(false);
         cancelExternal();
         js("window.__kd && __kd.stop()", null);
         if (externalStarted) mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
@@ -457,6 +481,12 @@ public class MainActivity extends ComponentActivity {
                     .setPositiveButton("Suche öffnen", (d, w) -> launch(service.searchIntent(this, artist, title)))
                     .setNegativeButton("Abbrechen", null)
                     .show();
+            return;
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            // Ohne Vorhang wäre der Titel zu sehen: dann lieber gar nicht starten
+            status.setText("Damit niemand den Titel sieht, fehlt noch eine Erlaubnis. Danach die Karte neu scannen.");
+            askForCurtain();
             return;
         }
         status.setText("Song wird gestartet …");
@@ -549,42 +579,64 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
-    /** Kartendreher wieder nach vorn holen und erst dann den Vorhang wegnehmen. */
+    /** Kartendreher wieder nach vorn holen; der Vorhang fällt erst, wenn das geklappt hat. */
     private void endExternal(String message) {
         external = null;
         status.setText(message);
         showService();
+        if (curtain != null) curtainText.setText(message);
+        comeBack();
+    }
+
+    private void comeBack() {
+        if (resumed) {
+            handler.postDelayed(this::hideCurtain, 300); // eigene Oberfläche erst zeichnen lassen
+            return;
+        }
         startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
-        handler.postDelayed(() -> { if (external == null) hideCurtain(); }, 1000);
+        handler.postDelayed(comeBack, 700);
     }
 
     private void cancelExternal() {
         if (external != null) handler.removeCallbacks(external);
         external = null;
+        handler.removeCallbacks(comeBack);
         hideCurtain();
     }
 
     private void showExternalPlaying() {
         if (card == null || external != null) return;
         playing = audio.isMusicActive();
+        disc.spin(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         playPause.setEnabled(true);
         if (playing) status.setText("♪ Song läuft");
     }
 
     private void showCurtain() {
-        if (curtain != null || !Settings.canDrawOverlays(this)) return;
+        if (curtain != null) return;
         LinearLayout box = column();
         box.setBackgroundColor(BG);
         box.setGravity(Gravity.CENTER);
-        TextView t = text(24);
-        t.setText("Song wird gestartet …");
-        box.addView(t);
-        box.addView(button("Abbrechen", v -> {
-            cancelExternal();
-            status.setText("Abgebrochen. Scanne eine Karte.");
-        }), new LinearLayout.LayoutParams(-2, -2));
+        box.setPadding(dp(24), dp(24), dp(24), dp(24));
+        DiscView d = new DiscView(this);
+        d.spin(true);
+        box.addView(d, new LinearLayout.LayoutParams(-1, 0, 1));
+        curtainText = text(24);
+        curtainText.setPadding(0, dp(16), 0, dp(24));
+        curtainText.setText("Song wird gestartet …");
+        box.addView(curtainText);
+        box.addView(button("Zurück zum Kartendreher", v -> {
+            if (external != null) {
+                handler.removeCallbacks(external);
+                mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
+                endExternal("Abgebrochen. Scanne eine Karte.");
+            } else {
+                handler.removeCallbacks(comeBack);
+                comeBack();
+            }
+        }), new LinearLayout.LayoutParams(-1, -2));
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
