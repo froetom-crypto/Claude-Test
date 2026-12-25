@@ -41,6 +41,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Unten liegt der Qobuz-Webplayer, darüber eine deckende Spielfläche.
@@ -59,9 +61,9 @@ public class MainActivity extends ComponentActivity {
     private TextView solution;
     private Button playPause;
     private Button reveal;
-    private JSONObject cards;
+    private final Map<String, JSONArray> cards = new HashMap<>(); // "de-aaaa0012/237"
     private String driver;
-    private JSONArray card; // [Interpret, Titel, Jahr]
+    private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
 
     private final ActivityResultLauncher<ScanOptions> scanner =
@@ -81,7 +83,11 @@ public class MainActivity extends ComponentActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         try {
             driver = asset("driver.js");
-            cards = new JSONObject(asset("karten-de.json"));
+            JSONArray all = new JSONArray(asset("karten.json"));
+            for (int i = 0; i < all.length(); i++) {
+                JSONArray c = all.getJSONArray(i);
+                cards.put(c.getString(0) + "/" + c.getInt(1), c);
+            }
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -229,17 +235,17 @@ public class MainActivity extends ComponentActivity {
             status.setText("Das ist kein Karten-Code.");
             return;
         }
-        JSONArray found = "de".equals(code.edition) ? cards.optJSONArray(String.valueOf(code.number)) : null;
+        JSONArray found = cards.get(code.edition + "/" + code.number);
         if (found == null) {
             status.setText("Karte " + code.number + " der Ausgabe „" + code.edition + "“ ist nicht in der Liste.");
             return;
         }
         card = found;
-        solution.setText(card.optString(0) + "\n" + card.optString(1) + "\n" + card.optString(2));
+        solution.setText(card.optString(2) + "\n" + card.optString(3) + "\n" + card.optString(4));
         reveal.setEnabled(true);
         status.setText("Song wird gesucht …");
-        js(driver + "\n;__kd.play(" + JSONObject.quote(card.optString(0)) + ","
-                + JSONObject.quote(card.optString(1)) + ")", null);
+        js(driver + "\n;__kd.play(" + JSONObject.quote(card.optString(2)) + ","
+                + JSONObject.quote(card.optString(3)) + ")", null);
     }
 
     private void showStatus(String raw) {

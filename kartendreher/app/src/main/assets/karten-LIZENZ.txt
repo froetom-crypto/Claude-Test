@@ -1,4 +1,4 @@
-karten-de.json ist abgeleitet aus https://github.com/andygruber/songseeker-hitster-playlists
+karten.json ist abgeleitet aus https://github.com/andygruber/songseeker-hitster-playlists
 
 MIT License
 

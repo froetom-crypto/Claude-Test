@@ -1,11 +1,11 @@
 # Kartendreher
 
-Hitster-Karten (deutsche Originalausgabe, 308 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
+Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
 
 ## Web-Fassung (`web/`)
 
 QR-Code fotografieren oder live scannen, Song in Qobuz öffnen, Karte aufdecken. Die Person, die Qobuz bedient, sieht den Titel.
-`vorlage.html` bearbeiten, dann `node web/bauen.cjs` erzeugt `index.html`.
+`web/index.html` lädt die Kartenliste `karten.json` von derselben Adresse; beim Veröffentlichen `app/src/main/assets/karten.json` danebenlegen.
 
 ## Android-App (`app/`, experimentell)
 
@@ -16,3 +16,5 @@ Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enth�
 Bauen (JDK 17+, Android-SDK 35, Gradle 8.9+): `gradle testDebugUnitTest assembleDebug`
 
 Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songseeker-hitster-playlists), MIT-Lizenz (`app/src/main/assets/karten-LIZENZ.txt`).
+Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`. Neue Ausgaben zusätzlich in `EDITIONS` (`web/index.html`) benennen.
+Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.

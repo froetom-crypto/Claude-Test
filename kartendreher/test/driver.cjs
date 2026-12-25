@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
 const driver = fs.readFileSync(path.join(__dirname, '../app/src/main/assets/driver.js'), 'utf8');
-const cards = JSON.parse(fs.readFileSync(path.join(__dirname, '../app/src/main/assets/karten-de.json'), 'utf8'));
+const cards = JSON.parse(fs.readFileSync(path.join(__dirname, '../app/src/main/assets/karten.json'), 'utf8'));
 
 const page0 = (opt) => `<!doctype html><meta name="viewport" content="width=device-width">
 <div id="mobileOverlay">gesperrt</div>
@@ -92,8 +92,8 @@ if (location.pathname.startsWith('/search/tracks/')) show(decodeURIComponent(loc
   await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<p>' }));
   await page.goto('https://play.qobuz.com/');
   await page.evaluate(driver);
-  const weak = await page.evaluate((c) => Object.entries(c).filter(([, [artist, title]]) => __kd._score(title + '\n' + artist, { artist, title }) < 0.99).map(([k]) => k), cards);
+  const weak = await page.evaluate((c) => c.filter(([, , artist, title]) => __kd._score(title + '\n' + artist, { artist, title }) < 0.99).map((r) => r.join(' | ')), cards);
   assert.deepEqual(weak, []);
-  console.log('ok  alle ' + Object.keys(cards).length + ' Karten erkennen ihre Zeile');
+  console.log('ok  alle ' + cards.length + ' Karten erkennen ihre Zeile');
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });

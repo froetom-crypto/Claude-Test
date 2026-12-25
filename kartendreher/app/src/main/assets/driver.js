@@ -97,7 +97,7 @@
   }
   const query = (job, simple) => (simple
     ? `${job.artist.split(/,|&|\bfeat\.?|\bft\.?/i)[0]} ${core(job.title)}`
-    : `${job.artist} ${job.title}`).replace(/[()"]/g, ' ').replace(/\s+/g, ' ').trim();
+    : `${job.artist} ${job.title.replace(/\s+-\s+.*$/, '').replace(/[([](feat|ft)\.?[^)\]]*[)\]]/gi, '')}`).replace(/[()"]/g, ' ').replace(/\s+/g, ' ').trim();
 
   const needsLogin = () => /\/login/.test(location.pathname) || visible(document.querySelector('input[type="password"]'));
 
