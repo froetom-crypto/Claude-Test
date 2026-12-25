@@ -40,6 +40,10 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".HelpActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:screenOrientation="fullUser" />
+        <activity
             android:name=".ScanActivity"
             android:screenOrientation="portrait"
             android:theme="@style/zxing_CaptureTheme" />

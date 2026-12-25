@@ -42,6 +42,7 @@ import org.robolectric.shadows.ShadowSettings;
 import org.robolectric.shadows.util.DataSource;
 
 import java.io.FileOutputStream;
+import org.json.JSONArray;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Paths;
@@ -337,5 +338,37 @@ public class MainActivityTest {
     @Test public void unbekannteAusgabe() {
         View root = open("https://www.hitstergame.com/de/zzzz0099/00003").getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "nicht in der Liste") != null);
+    }
+
+    @Test public void anleitungHatKapitelMitBildernUndVideo() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        JSONArray chapters = HelpActivity.chapters(app);
+        assertEquals(5, chapters.length());
+        for (int i = 0; i < chapters.length(); i++) {
+            HelpActivity a = Robolectric.buildActivity(HelpActivity.class,
+                    new Intent(app, HelpActivity.class).putExtra(HelpActivity.CHAPTER, i)).setup().get();
+            View root = a.getWindow().getDecorView();
+            JSONArray steps = chapters.getJSONObject(i).getJSONArray("schritte");
+            assertTrue(find(root, TextView.class, steps.length() + ". ") != null);
+            find(root, TextView.class, "Als Video").performClick();
+            Intent video = shadowOf(a).getNextStartedActivity();
+            assertEquals(i, video.getIntExtra(HelpActivity.CHAPTER, -1));
+            assertTrue(video.getBooleanExtra(HelpActivity.VIDEO, false));
+            assertFalse(Robolectric.buildActivity(HelpActivity.class, video).setup().get().isFinishing());
+        }
+    }
+
+    /** Jede Zeile der festen Zuordnung gehört zu einer Karte und hat eine Hörprobe. */
+    @Test public void festeZuordnungIstVollstaendigGenug() throws Exception {
+        JSONArray cards = new JSONArray(new String(Files.readAllBytes(Paths.get("src/main/assets/karten.json")), "UTF-8"));
+        JSONArray songs = new JSONArray(new String(Files.readAllBytes(Paths.get("src/main/assets/lieder.json")), "UTF-8"));
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (int i = 0; i < cards.length(); i++) known.add(cards.getJSONArray(i).getString(0) + "/" + cards.getJSONArray(i).getInt(1));
+        for (int i = 0; i < songs.length(); i++) {
+            JSONArray s = songs.getJSONArray(i);
+            assertTrue(s.toString(), known.remove(s.getString(0) + "/" + s.getInt(1)));
+            assertTrue(s.toString(), s.getLong(2) > 0 && s.getString(3).startsWith("https://audio-ssl.itunes.apple.com/"));
+        }
+        assertTrue("Karten ohne Lied: " + known, known.size() <= 20);
     }
 }

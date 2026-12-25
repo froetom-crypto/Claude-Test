@@ -26,3 +26,7 @@ Bauen (JDK 17+, Android-SDK 35, Gradle 8.9+): `gradle testDebugUnitTest assemble
 Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songseeker-hitster-playlists), MIT-Lizenz (`app/src/main/assets/karten-LIZENZ.txt`).
 Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`. Neue Ausgaben zusätzlich in `EDITIONS` (`web/index.html`) benennen.
 Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
+
+## Anleitung
+
+Fünf Kapitel als PDF und Video in `anleitung/`. In der App stehen dieselben Kapitel hinter dem Knopf „Anleitung“ (`HelpActivity`, `assets/anleitung/`, `res/raw/kapitel*.mp4`). Bilder: Android 14; Samsung-Menüs und Download sind nachgezeichnet. Sprecherstimme: Piper mit der Stimme „Thorsten“ (CC0).

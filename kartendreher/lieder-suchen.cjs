@@ -10,15 +10,18 @@ const M = window.__kdMatch;
 const CACHE = process.argv[2] || path.join(require('os').tmpdir(), 'kartendreher-lieder');
 fs.mkdirSync(CACHE, { recursive: true });
 const PACE = 3000;
+// Unter GOOD ist ein Treffer nur eine ähnliche Fassung (Titelmelodie, Live): erlaubt ab FAIR, sonst bleibt die Karte ohne Lied.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let last = 0, asked = 0, refused = 0;
-async function get(url) {
+// Musikvideos zählen nicht als Lied
+const get = async (url) => (await load(url)).filter((h) => !/^https:\/\/video/.test(h.previewUrl || ''));
+async function load(url) {
   const file = path.join(CACHE, crypto.createHash('sha1').update(url).digest('hex') + '.json');
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
   for (let n = 0; n < 25; n++) {
     await sleep(Math.max(0, last + PACE - Date.now()));
     last = Date.now(); asked++;
-    const body = await new Promise((ok) => execFile('curl', ['-sSf', '-m', '25', 'https://itunes.apple.com/' + url], { maxBuffer: 1 << 26 }, (e, out) => ok(e ? null : out)));
+    const body = await new Promise((ok) => execFile('curl', ['-sSf', '-m', '60', 'https://itunes.apple.com/' + url], { maxBuffer: 1 << 26 }, (e, out) => ok(e ? null : out)));
     try {
       const hits = JSON.parse(body).results.map(({ artistId, artistName, collectionId, collectionArtistName, trackId, trackName, collectionName, releaseDate, previewUrl }) => ({ artistId, artistName, collectionId, collectionArtistName, trackId, trackName, collectionName, releaseDate, previewUrl }));
       fs.writeFileSync(file, JSON.stringify(hits));
@@ -28,12 +31,16 @@ async function get(url) {
   throw new Error('Apple antwortet nicht: ' + url);
 }
 const song = (term) => get('search?country=de&media=music&entity=song&limit=50&term=' + encodeURIComponent(term));
-const GOOD = 0.95;
+const GOOD = 0.95, FAIR = 0.8;
 
 (async () => {
   const cards = JSON.parse(fs.readFileSync(ASSETS + 'karten.json', 'utf8'));
   const jobs = new Map();
-  for (const [e, n, artist, title, year] of cards) {
+  const other = JSON.parse(fs.readFileSync(path.join(__dirname, 'lieder-anders.json'), 'utf8')); // andere Schreibweise bei Apple; null = nur falsche Treffer
+  for (const [e, n, cardArtist, cardTitle, year] of cards) {
+    const o = other[e + '/' + n];
+    if (o === null) continue;
+    const [artist, title] = o || [cardArtist, cardTitle];
     const k = artist + '\n' + title;
     if (!jobs.has(k)) jobs.set(k, { artist, title, year, cards: [], top: { score: 0, hit: null } });
     jobs.get(k).cards.push([e, n]);
@@ -109,7 +116,7 @@ const GOOD = 0.95;
   for (const j of jobs.values()) {
     const h = j.top.hit;
     if (!h || j.top.score < GOOD) weak.push(j.cards.map((c) => c.join('/')).join(' ') + ' | ' + j.artist + ' - ' + j.title + ' (' + j.year + ') => ' + (h ? j.top.score.toFixed(2) + ' ' + h.artistName + ' - ' + h.trackName + ' [' + h.collectionName + ', ' + h.releaseDate.slice(0, 4) + ']' : 'NICHTS'));
-    if (h) for (const [e, n] of j.cards) rows.push([e, n, h.trackId, h.previewUrl]);
+    if (h && j.top.score >= FAIR) for (const [e, n] of j.cards) rows.push([e, n, h.trackId, h.previewUrl]);
   }
   rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]));
   fs.writeFileSync(path.join(CACHE, 'zuordnung.json'), JSON.stringify([...jobs.values()].map((j) => ({ artist: j.artist, title: j.title, year: j.year, score: j.top.score, hit: j.top.hit })), null, 1));

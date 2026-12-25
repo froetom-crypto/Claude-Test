@@ -1,0 +1,157 @@
+[
+ {
+  "titel": "App installieren",
+  "schritte": [
+   {
+    "titel": "Datei herunterladen",
+    "text": "Tippe auf den Link oder die Datei, die du bekommen hast.",
+    "bild": "1-1.webp"
+   },
+   {
+    "titel": "Herunterladen bestätigen",
+    "text": "Warnt dein Handy, tippe auf „Trotzdem herunterladen“. Mach das nur bei Dateien von Leuten, denen du vertraust.",
+    "bild": "1-2.webp"
+   },
+   {
+    "titel": "Downloads öffnen",
+    "text": "Öffne die App „Eigene Dateien“ (oder „Dateien“) und tippe auf „Downloads“.",
+    "bild": "1-3.webp"
+   },
+   {
+    "titel": "Datei antippen",
+    "text": "Tippe auf „kartendreher“.",
+    "bild": "1-4.webp"
+   },
+   {
+    "titel": "Einstellungen öffnen",
+    "text": "Beim ersten Mal lässt Android das noch nicht zu. Tippe auf „Einstellungen“.",
+    "bild": "1-5.webp"
+   },
+   {
+    "titel": "Quelle erlauben",
+    "text": "Schalte den Schalter ein. Das gilt nur für die App, mit der du die Datei öffnest.",
+    "bild": "1-6.webp"
+   },
+   {
+    "titel": "Installieren",
+    "text": "Tippe auf „Installieren“ und warte kurz.",
+    "bild": "1-7.webp"
+   },
+   {
+    "titel": "App öffnen",
+    "text": "Tippe auf „Öffnen“. Den Schalter von eben kannst du danach wieder ausschalten.",
+    "bild": "1-8.webp"
+   }
+  ]
+ },
+ {
+  "titel": "Samsung-Sperre ausschalten",
+  "schritte": [
+   {
+    "titel": "Einstellungen öffnen",
+    "text": "Nur nötig, wenn dein Samsung-Handy die Installation blockiert. Tippe auf „Sicherheit und Datenschutz“.",
+    "bild": "2-1.webp"
+   },
+   {
+    "titel": "Automatische Sperre öffnen",
+    "text": "Tippe auf „Automatische Sperre“.",
+    "bild": "2-2.webp"
+   },
+   {
+    "titel": "Kurz ausschalten",
+    "text": "Schalte sie aus. Installiere dann den Kartendreher wie in Kapitel 1.",
+    "bild": "2-3.webp"
+   },
+   {
+    "titel": "Danach wieder einschalten",
+    "text": "Die Sperre schützt dein Handy. Schalte sie nach der Installation wieder ein.",
+    "bild": "2-4.webp"
+   }
+  ]
+ },
+ {
+  "titel": "Erste Karte scannen",
+  "schritte": [
+   {
+    "titel": "„Karte scannen“ antippen",
+    "text": "Stelle vorher den Ton laut. Du brauchst Internet.",
+    "bild": "3-1.webp"
+   },
+   {
+    "titel": "Kamera erlauben",
+    "text": "Beim ersten Mal fragt dein Handy. Tippe auf „Bei Nutzung der App“.",
+    "bild": "3-2.webp"
+   },
+   {
+    "titel": "QR-Code ins Bild halten",
+    "text": "Die App erkennt den Code von selbst. Du musst nichts drücken.",
+    "bild": "3-3.webp"
+   },
+   {
+    "titel": "Lied hören",
+    "text": "Das Lied startet von selbst, etwa 30 Sekunden lang. Titel und Interpret bleiben verdeckt.",
+    "bild": "3-4.webp"
+   }
+  ]
+ },
+ {
+  "titel": "So läuft eine Runde",
+  "schritte": [
+   {
+    "titel": "Startkarte hinlegen",
+    "text": "Jede Person legt eine Karte mit der Jahreszahl nach oben vor sich. Das ist der Anfang der Zeitreihe.",
+    "bild": "4-1.webp"
+   },
+   {
+    "titel": "Hören und einordnen",
+    "text": "Wer dran ist, scannt eine neue Karte und legt sie verdeckt in die Reihe: früher, dazwischen oder später.",
+    "bild": "4-2.webp"
+   },
+   {
+    "titel": "Auflösen",
+    "text": "Tippe auf „Auflösen“ oder drehe die Karte um.",
+    "bild": "4-3.webp"
+   },
+   {
+    "titel": "Jahr vergleichen",
+    "text": "Du siehst Interpret, Titel und Jahr. „Karte scannen“ startet die nächste Runde.",
+    "bild": "4-4.webp"
+   },
+   {
+    "titel": "Karte behalten",
+    "text": "Stimmt die Stelle, bleibt die Karte liegen. Sonst kommt sie weg. Wer zuerst zehn Karten hat, gewinnt.",
+    "bild": "4-5.webp"
+   }
+  ]
+ },
+ {
+  "titel": "Wenn etwas nicht klappt",
+  "schritte": [
+   {
+    "titel": "Kein Ton",
+    "text": "Drücke die Lauter-Taste, während das Lied läuft. Schau auch, ob Kopfhörer oder ein Lautsprecher verbunden sind.",
+    "bild": "5-1.webp"
+   },
+   {
+    "titel": "Karte wird nicht erkannt",
+    "text": "Sorge für mehr Licht, halte das Handy ruhig und den ganzen Code ins Bild.",
+    "bild": "5-2.webp"
+   },
+   {
+    "titel": "Lied fehlt",
+    "text": "Einzelne Lieder gibt es nicht als Hörprobe. Die App sagt es dir dann. Nimm einfach die nächste Karte.",
+    "bild": "5-3.webp"
+   },
+   {
+    "titel": "Neue Version",
+    "text": "Installiere eine neue Version einfach über die alte.",
+    "bild": "5-4.webp"
+   },
+   {
+    "titel": "Anleitung in der App",
+    "text": "Unter „Anleitung“ findest du alle Kapitel, mit Bildern und als Video.",
+    "bild": "5-5.webp"
+   }
+  ]
+ }
+]

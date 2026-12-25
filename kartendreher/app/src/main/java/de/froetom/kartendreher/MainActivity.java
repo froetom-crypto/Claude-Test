@@ -256,12 +256,34 @@ public class MainActivity extends ComponentActivity {
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
+        box.addView(button("Anleitung", v -> askHelp()), new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
 
     private void showSolution(boolean show) {
         solution.setVisibility(show ? View.VISIBLE : View.GONE);
         reveal.setText(show ? "Verdecken" : "Auflösen");
+    }
+
+    private void askHelp() {
+        String[] titles;
+        try {
+            JSONArray chapters = HelpActivity.chapters(this);
+            titles = new String[chapters.length()];
+            for (int i = 0; i < titles.length; i++) titles[i] = (i + 1) + ". " + chapters.getJSONObject(i).getString("titel");
+        } catch (IOException | JSONException e) {
+            throw new IllegalStateException(e);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Anleitung")
+                .setItems(titles, (d, which) -> {
+                    if (clip.playing()) { // das Video hat eigenen Ton
+                        clip.toggle();
+                        showClip();
+                    }
+                    startActivity(new Intent(this, HelpActivity.class).putExtra(HelpActivity.CHAPTER, which));
+                })
+                .show();
     }
 
     private void askShowQobuz() {
