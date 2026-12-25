@@ -74,7 +74,7 @@ final class PartyView extends LinearLayout {
         View active = null;
         for (int i = 0; i < party.players.size(); i++) {
             Party.Player p = party.players.get(i);
-            TextView t = pill(p.name + "\n" + p.years.size() + " Karten  ●" + p.coins, i == party.turn ? SongCard.YELLOW : 0x55FFFFFF, i == party.turn);
+            TextView t = pill(p.name + "\n" + p.years.size() + (p.years.size() == 1 ? " Karte  ●" : " Karten  ●") + p.coins, i == party.turn ? SongCard.YELLOW : 0x55FFFFFF, i == party.turn);
             t.setContentDescription(p.name + ": " + p.years.size() + (p.years.size() == 1 ? " Karte, " : " Karten, ") + coins(p.coins) + (i == party.turn ? ", ist dran" : ""));
             scores.addView(t);
             if (i == party.turn) active = t;
