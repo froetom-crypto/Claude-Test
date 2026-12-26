@@ -262,6 +262,7 @@ public class MainActivity extends ComponentActivity {
         services = new Spinner(this);
         services.setMinimumHeight(dp(56));
         services.setContentDescription("Musikdienst");
+        services.setPopupBackgroundResource(R.drawable.dialog);
         services.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { choose(offered.get(pos)); }
             @Override public void onNothingSelected(AdapterView<?> p) { }
@@ -367,7 +368,7 @@ public class MainActivity extends ComponentActivity {
         TextView info = text(16);
         info.setGravity(Gravity.START);
         info.setPadding(0, 0, 0, dp(8));
-        info.setText("Lieder aus: " + deck.label() + ". Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Eine Münze kostet: Veto einlegen oder ein anderes Lied. Eine Münze gibt es, wenn du Titel und Interpret weißt.");
+        info.setText("Lieder aus: " + deck.label() + ". Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.");
         list.addView(info);
         LinearLayout names = column();
         list.addView(names);

@@ -103,4 +103,17 @@ public class PartyTest {
         assertNull(Party.load(""));
         assertNull(Party.load("{}"));
     }
+
+    @Test public void rueckgaengigGibtDieMuenzeZurueck() {
+        Party p = two();
+        p.song("de/1", 1970);
+        p.place(1);
+        p.confirm();
+        p.veto(2, 0);
+        p.undo();
+        assertEquals(2, p.players.get(2).coins);
+        assertEquals(Party.Phase.VETO, p.phase);
+        p.undo();
+        assertEquals(Party.Phase.PLACE, p.phase);
+    }
 }

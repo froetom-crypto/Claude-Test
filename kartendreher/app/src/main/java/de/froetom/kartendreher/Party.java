@@ -5,9 +5,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.TreeMap;
 
 /** Partie ohne echte Karten: Zeitreihen, Münzen und Veto. Nur Regeln und Spielstand, keine Oberfläche. */
 final class Party {
@@ -43,7 +43,7 @@ final class Party {
     }
 
     final List<Player> players = new ArrayList<>();
-    final Map<Integer, Integer> vetoes = new TreeMap<>(); // Stelle → wer widerspricht
+    final Map<Integer, Integer> vetoes = new LinkedHashMap<>(); // Stelle → wer widerspricht, zuerst gerufen zuerst
     Phase phase = Phase.TURN;
     int turn;
     int slot = -1;
@@ -103,6 +103,20 @@ final class Party {
         players.get(player).coins--;
         vetoes.put(slot, player);
         return true;
+    }
+
+    boolean anyVeto() {
+        for (int i = 0; i < players.size(); i++) if (canVeto(i)) return true;
+        return false;
+    }
+
+    /** Letztes Veto zurück (samt Münze), sonst zurück zum Legen. */
+    void undo() {
+        if (phase != Phase.VETO) return;
+        Integer last = null;
+        for (Integer s : vetoes.keySet()) last = s;
+        if (last == null) phase = Phase.PLACE;
+        else players.get(vetoes.remove(last)).coins++;
     }
 
     void reveal() {

@@ -1,0 +1,196 @@
+package de.froetom.kartendreher;
+
+import android.annotation.SuppressLint;
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+
+/** Handy in der Tischmitte: Der ganze Bildschirm sind Farbfelder, das erste getroffene zählt. */
+final class Buzzer extends Dialog {
+    static final int SECONDS = 10;
+    /** Der Finger vom Knopf davor soll nicht gleich zählen. */
+    static final int ARM = 700;
+    private static final int SHOW_WINNER = 1300;
+    private static final int[] COLORS = {SongCard.YELLOW, SongCard.CYAN, SongCard.PINK, 0xFF8CFF6B, SongCard.ORANGE, 0xFFC79BFF};
+
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final List<Field> fields = new ArrayList<>();
+    private final LinearLayout board;
+    private final Clock clock;
+    private final IntConsumer done;
+    private final long opened = SystemClock.uptimeMillis();
+    private boolean hit;
+
+    /** done bekommt die Stelle in names, oder -1, wenn niemand gedrückt hat. */
+    Buzzer(Context c, List<String> names, IntConsumer done) {
+        super(c, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        this.done = done;
+        setCancelable(false); // eine flache Hand löst leicht die Zurück-Geste aus; nach zehn Sekunden ist ohnehin Schluss
+        FrameLayout root = new FrameLayout(c);
+        board = new LinearLayout(c);
+        board.setOrientation(LinearLayout.VERTICAL);
+        board.setMotionEventSplittingEnabled(true);
+        int n = names.size();
+        for (int i = 0; i < n; ) {
+            // Zu zweit liegen sich die Felder gegenüber, ab drei Personen zeigen sie nach links und rechts
+            boolean pair = n > 2 && i + 1 < n;
+            LinearLayout row = new LinearLayout(c);
+            row.addView(field(i, names.get(i), pair ? 90 : n == 2 && i == 0 ? 180 : 0), new LinearLayout.LayoutParams(0, -1, 1));
+            if (pair) row.addView(field(i + 1, names.get(i + 1), -90), new LinearLayout.LayoutParams(0, -1, 1));
+            board.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
+            i += pair ? 2 : 1;
+        }
+        root.addView(board, new FrameLayout.LayoutParams(-1, -1));
+        clock = new Clock(c);
+        int size = Math.round(104 * c.getResources().getDisplayMetrics().density);
+        root.addView(clock, new FrameLayout.LayoutParams(size, size, n == 1 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER));
+        root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
+        setContentView(root);
+        getWindow().setLayout(-1, -1);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        tick(SECONDS);
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // Klick für Vorlesehilfen ist ebenfalls gesetzt
+    private Field field(int i, String name, int angle) {
+        Field f = new Field(getContext(), name, COLORS[i % COLORS.length], angle);
+        f.setOnClickListener(v -> slam(i));
+        f.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) slam(i); // schon die Berührung zählt, nicht erst das Loslassen
+            return true;
+        });
+        fields.add(f);
+        return f;
+    }
+
+    private void tick(int left) {
+        if (left == 0) {
+            finish(-1);
+            return;
+        }
+        clock.show(left);
+        handler.postDelayed(() -> tick(left - 1), 1000);
+    }
+
+    private void slam(int i) {
+        if (hit || SystemClock.uptimeMillis() - opened < ARM) return;
+        hit = true;
+        handler.removeCallbacksAndMessages(null);
+        Field f = fields.get(i);
+        f.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        beep();
+        clock.setVisibility(View.GONE);
+        for (int r = 0; r < board.getChildCount(); r++) if (board.getChildAt(r) != f.getParent()) board.getChildAt(r).setVisibility(View.GONE);
+        for (Field o : fields) if (o != f) o.setVisibility(View.GONE);
+        f.win();
+        handler.postDelayed(() -> finish(i), SHOW_WINNER);
+    }
+
+    private void beep() {
+        try {
+            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
+            t.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
+            handler.postDelayed(t::release, 600);
+        } catch (RuntimeException ignored) { } // ohne Ton geht es auch
+    }
+
+    private void finish(int i) {
+        if (!isShowing()) return;
+        dismiss();
+        done.accept(i);
+    }
+
+    @Override protected void onStop() {
+        handler.removeCallbacksAndMessages(null);
+        super.onStop();
+    }
+
+    private static final class Field extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String name;
+        private final int color, angle;
+        private boolean won;
+
+        Field(Context c, String name, int color, int angle) {
+            super(c);
+            this.name = name;
+            this.color = color;
+            this.angle = angle;
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+            setContentDescription("Veto: " + name);
+        }
+
+        void win() {
+            won = true;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas g) {
+            float d = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight();
+            g.drawColor(Color.BLACK);
+            paint.setColor(color);
+            g.drawRoundRect(4 * d, 4 * d, w - 4 * d, h - 4 * d, 28 * d, 28 * d, paint);
+            paint.setColor(SongCard.NIGHT);
+            g.rotate(angle, w / 2, h / 2);
+            if (!won && angle != 0) g.translate(0, 22 * d); // näher an die Person, weg vom Countdown
+            float room = (angle % 180 == 0 ? w : h) - 48 * d;
+            String top = won ? "STOPP!" : name, bottom = won ? name : "Veto? Hau drauf!";
+            line(g, top, w / 2, h / 2 + 4 * d, 64 * d, room);
+            line(g, bottom, w / 2, h / 2 + 44 * d, won ? 44 * d : 20 * d, room);
+        }
+
+        private void line(Canvas g, String s, float x, float y, float size, float room) {
+            paint.setTextSize(size);
+            float width = paint.measureText(s);
+            if (width > room) paint.setTextSize(size * room / width);
+            g.drawText(s, x, y, paint);
+        }
+    }
+
+    /** Countdown in der Mitte; lässt Schläge zu den Feldern durch. */
+    private static final class Clock extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int left;
+
+        Clock(Context c) {
+            super(c);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void show(int left) {
+            this.left = left;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas g) {
+            float r = getWidth() / 2f;
+            paint.setColor(SongCard.NIGHT);
+            g.drawCircle(r, r, r - r / 12, paint);
+            paint.setColor(left <= 3 ? SongCard.PINK : Color.WHITE);
+            paint.setTextSize(r);
+            g.drawText(String.valueOf(left), r, r * 1.36f, paint);
+        }
+    }
+}

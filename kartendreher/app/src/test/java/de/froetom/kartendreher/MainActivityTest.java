@@ -438,6 +438,32 @@ public class MainActivityTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
     }
 
+    private static void touch(View v, int action, long wait) {
+        long now = android.os.SystemClock.uptimeMillis();
+        v.dispatchTouchEvent(android.view.MotionEvent.obtain(now, now, action, 5, 5, 0));
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(wait));
+    }
+
+    @Test public void buzzerZaehltNurDenErstenSchlag() {
+        android.app.Activity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.util.List<Integer> got = new java.util.ArrayList<>();
+        Buzzer b = new Buzzer(a, java.util.Arrays.asList("Ben", "Cem", "Dana"), got::add);
+        b.show();
+        ViewGroup board = (ViewGroup) ((ViewGroup) ((ViewGroup) b.findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
+        View ben = ((ViewGroup) board.getChildAt(0)).getChildAt(0), dana = ((ViewGroup) board.getChildAt(1)).getChildAt(0);
+        touch(ben, android.view.MotionEvent.ACTION_DOWN, 1000); // zu früh: Finger noch vom Knopf davor
+        assertTrue(got.isEmpty() && b.isShowing());
+        touch(dana, android.view.MotionEvent.ACTION_DOWN, 50);
+        touch(ben, android.view.MotionEvent.ACTION_DOWN, 3000);
+        assertEquals(java.util.Collections.singletonList(2), got);
+        assertFalse(b.isShowing());
+
+        Buzzer quiet = new Buzzer(a, java.util.Arrays.asList("Ben", "Cem"), got::add);
+        quiet.show();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11));
+        assertEquals("niemand gedrückt", java.util.Arrays.asList(2, -1), got);
+    }
+
     @Test public void partieMitVetoUndFortsetzen() {
         volume(5);
         Clip.worker = Runnable::run;
@@ -460,8 +486,14 @@ public class MainActivityTest {
         assertFalse("Auflösen erst nach dem Legen", find(root, TextView.class, "Auflösen").isShown());
         tap(root, "+");
         tap(root, "Fertig");
-        tap(root, "Veto: Ben");
-        tap(root, "+");
+        tap(root, "buzzern"); // zehn Sekunden ohne Schlag sind noch nicht um
+        View field = ((ViewGroup) ((ViewGroup) ((ViewGroup) org.robolectric.shadows.ShadowDialog.getLatestDialog().findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0)).getChildAt(0);
+        field = ((ViewGroup) field).getChildAt(0);
+        assertEquals("Veto: Ben", field.getContentDescription());
+        touch(field, android.view.MotionEvent.ACTION_DOWN, 2000);
+        View where = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertTrue("bezahlt wird erst mit der Stelle", find(root, TextView.class, "●1") == null);
+        tap(where, "Nach");
         assertTrue(find(root, TextView.class, "●1") != null);
 
         // App neu gestartet: Die Partie geht an derselben Stelle weiter
@@ -470,8 +502,12 @@ public class MainActivityTest {
         ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
         PartyView party = find(root, PartyView.class, null);
-        assertTrue(find(party, TextView.class, "Halt, stopp") != null);
-        tap(party, "Auflösen");
+        assertTrue(find(party, TextView.class, "Veto von Ben") != null);
+        View hold = find(party, android.widget.Button.class, "Auflösen");
+        touch(hold, android.view.MotionEvent.ACTION_DOWN, 300);
+        touch(hold, android.view.MotionEvent.ACTION_UP, 2000);
+        assertFalse("kurz angetippt löst nicht auf", find(root, SongCard.class, null).open());
+        touch(hold, android.view.MotionEvent.ACTION_DOWN, 2000);
         assertTrue(find(root, SongCard.class, null).open());
         assertTrue("eine der beiden Stellen stimmt immer", find(party, TextView.class, "bekommt die Karte") != null);
         assertEquals(null, find(party, TextView.class, "niemand"));

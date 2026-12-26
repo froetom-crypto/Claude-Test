@@ -1,15 +1,23 @@
 package de.froetom.kartendreher;
 
+import android.annotation.SuppressLint;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
 
 /** Oberfläche der Partie: Punktestand, Zeitreihe zum Antippen und der nächste Schritt. */
 final class PartyView extends LinearLayout {
@@ -25,12 +33,14 @@ final class PartyView extends LinearLayout {
         void leave();
     }
 
+    static final int HOLD = 700;
+
     private final Host host;
     private final LinearLayout scores, line, actions;
     private final HorizontalScrollView scoreScroll, lineScroll;
     private final TextView prompt;
     private Party party;
-    private int vetoBy = -1; // wer gerade eine Stelle für das Veto sucht
+    private Buzzer buzzer;
 
     PartyView(Context c, Host host) {
         super(c);
@@ -64,7 +74,6 @@ final class PartyView extends LinearLayout {
 
     void show(Party p) {
         party = p;
-        vetoBy = -1;
         refresh();
     }
 
@@ -83,8 +92,13 @@ final class PartyView extends LinearLayout {
         actions.removeAllViews();
         Party.Player now = party.current();
         boolean choosing = party.phase == Party.Phase.PLACE || party.phase == Party.Phase.VETO;
+        View chosen = null;
         for (int i = 0; i <= now.years.size(); i++) {
-            if (choosing) line.addView(slot(i));
+            if (choosing) {
+                View s = slot(i);
+                line.addView(s);
+                if (i == party.slot) chosen = s;
+            }
             if (i < now.years.size()) line.addView(yearCard(now.years.get(i)));
         }
         switch (party.phase) {
@@ -95,38 +109,21 @@ final class PartyView extends LinearLayout {
                 break;
             case PLACE:
                 prompt.setText(party.slot < 0 ? now.name + ": Wo gehört das Lied hin? Tippe auf ein Plus." : now.name + ": Bleibst du dabei?");
-                if (party.slot >= 0) action("Fertig, hier liegt es", SongCard.YELLOW, SongCard.PINK, party::confirm);
+                if (party.slot >= 0) action("Fertig, hier liegt es", SongCard.YELLOW, SongCard.PINK, () -> {
+                    party.confirm();
+                    openBuzzer();
+                });
                 if (host.songBroken()) action("Anderes Lied (kostenlos)", 0, SongCard.CYAN, host::drawSong);
                 else if (party.canSkip()) action("Anderes Lied (1 Münze)", 0, SongCard.CYAN, () -> {
                     if (host.drawSong()) party.paySkip();
                 });
                 break;
             case VETO:
-                if (vetoBy >= 0) {
-                    prompt.setText("Veto von " + party.players.get(vetoBy).name + ": Wo gehört es wirklich hin?");
-                    action("Doch kein Veto", 0, SongCard.CYAN, () -> vetoBy = -1);
-                    break;
-                }
-                prompt.setText("Halt, stopp! Legt jemand Veto ein? Das kostet eine Münze.");
-                LinearLayout names = new LinearLayout(getContext());
-                for (int i = 0; i < party.players.size(); i++) {
-                    if (!party.canVeto(i)) continue;
-                    int player = i;
-                    Button b = button("Veto: " + party.players.get(i).name, 0, SongCard.ORANGE, () -> vetoBy = player);
-                    LayoutParams lp = new LayoutParams(-2, -2);
-                    lp.setMarginEnd(dp(8));
-                    names.addView(b, lp);
-                }
-                if (names.getChildCount() > 0) {
-                    HorizontalScrollView s = new HorizontalScrollView(getContext());
-                    s.setHorizontalScrollBarEnabled(false);
-                    s.addView(names);
-                    actions.addView(s);
-                }
-                action("Auflösen", SongCard.YELLOW, SongCard.PINK, () -> {
-                    party.reveal();
-                    host.flipCard(true);
-                });
+                prompt.setText(party.vetoes.isEmpty() ? "Kein Veto. Bereit zum Auflösen?"
+                        : "Veto von " + vetoNames() + ". Noch jemand?");
+                actions.addView(holdToReveal(), new LayoutParams(-1, -2));
+                if (party.anyVeto()) action("✋ Noch einmal buzzern", 0, SongCard.ORANGE, this::openBuzzer);
+                action("Rückgängig", 0, Color.TRANSPARENT, party::undo);
                 break;
             case RESULT:
                 prompt.setText(result());
@@ -139,11 +136,109 @@ final class PartyView extends LinearLayout {
                 action("Neue Partie", SongCard.YELLOW, SongCard.PINK, host::newParty);
         }
         Button leave = button("Zum Start (Partie wird gespeichert)", 0, Color.TRANSPARENT, host::leave);
-        actions.addView(leave, new LayoutParams(-1, -2));
-        View goal = active;
+        if (party.phase != Party.Phase.VETO) actions.addView(leave, new LayoutParams(-1, -2)); // beim Veto nur, was man dann braucht
+        View goal = active, spot = chosen;
         post(() -> {
             if (goal != null) scoreScroll.smoothScrollTo(Math.max(0, goal.getLeft() - dp(24)), 0);
+            if (spot != null) lineScroll.smoothScrollTo(Math.max(0, spot.getLeft() - lineScroll.getWidth() / 2 + spot.getWidth() / 2), 0);
         });
+    }
+
+    private String vetoNames() {
+        List<String> names = new ArrayList<>();
+        for (int i : party.vetoes.values()) names.add(party.players.get(i).name);
+        return TextUtils.join(" und ", names);
+    }
+
+    /** Lange drücken, damit im Trubel niemand aus Versehen auflöst. */
+    @SuppressLint("ClickableViewAccessibility") // Vorlesehilfen lösen weiter mit einem normalen Klick aus
+    private Button holdToReveal() {
+        Button b = button("Auflösen (gedrückt halten)", SongCard.YELLOW, SongCard.PINK, () -> {
+            party.reveal();
+            host.flipCard(true);
+        });
+        b.setMinHeight(dp(72));
+        Runnable go = b::performClick;
+        b.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                b.setPressed(true);
+                b.setText("Weiter halten …");
+                b.postDelayed(go, HOLD);
+            } else if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                b.removeCallbacks(go);
+                b.setPressed(false);
+                b.setText("Auflösen (gedrückt halten)");
+            }
+            return true;
+        });
+        return b;
+    }
+
+    /** Erst buzzern, dann die Stelle. Bezahlt wird ganz am Ende, ein falscher Schlag kostet also nichts. */
+    private void openBuzzer() {
+        List<Integer> who = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < party.players.size(); i++) {
+            if (!party.canVeto(i)) continue;
+            who.add(i);
+            names.add(party.players.get(i).name);
+        }
+        if (who.isEmpty()) return; // niemand hat noch eine Münze
+        buzzer = new Buzzer(getContext(), names, i -> {
+            if (i >= 0) askWhere(who.get(i));
+        });
+        buzzer.show();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (buzzer != null) buzzer.dismiss();
+        super.onDetachedFromWindow();
+    }
+
+    private void askWhere(int player) {
+        List<Integer> free = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i <= party.current().years.size(); i++) {
+            if (i == party.slot || party.vetoes.containsKey(i)) continue;
+            free.add(i);
+            names.add(where(i));
+        }
+        choose(party.players.get(player).name + ": Wo gehört das Lied hin?", names, i -> {
+            party.veto(player, free.get(i));
+            host.changed();
+            refresh();
+        });
+    }
+
+    private void choose(String title, List<String> items, IntConsumer done) {
+        LinearLayout list = new LinearLayout(getContext());
+        list.setOrientation(VERTICAL);
+        list.setPadding(dp(20), dp(8), dp(20), 0);
+        ScrollView scroll = new ScrollView(getContext());
+        scroll.addView(list);
+        AlertDialog d = new AlertDialog.Builder(getContext()).setTitle(title).setView(scroll)
+                .setNegativeButton("Doch kein Veto", null).create();
+        for (int i = 0; i < items.size(); i++) {
+            int index = i;
+            Button b = new Button(getContext());
+            b.setText(items.get(i));
+            b.setAllCaps(false);
+            MainActivity.style(b, 0, SongCard.CYAN, Color.WHITE);
+            b.setTextSize(20);
+            b.setMinHeight(dp(64));
+            b.setOnClickListener(v -> {
+                d.dismiss();
+                done.accept(index);
+            });
+            list.addView(b, new LayoutParams(-1, -2));
+        }
+        d.setCanceledOnTouchOutside(false);
+        d.show();
+    }
+
+    private String where(int i) {
+        List<Integer> y = party.current().years;
+        return i == 0 ? "Vor " + y.get(0) : i == y.size() ? "Nach " + y.get(i - 1) : "Zwischen " + y.get(i - 1) + " und " + y.get(i);
     }
 
     private String result() {
@@ -157,15 +252,9 @@ final class PartyView extends LinearLayout {
     private View slot(int i) {
         Integer by = party.vetoes.get(i);
         boolean mine = i == party.slot;
-        Button b = button(mine ? "?" : by != null ? "●" : "+", mine ? SongCard.YELLOW : by != null ? SongCard.ORANGE : 0, mine ? SongCard.PINK : by != null ? SongCard.ORANGE : SongCard.CYAN, () -> {
-            if (vetoBy >= 0) {
-                if (party.veto(vetoBy, i)) vetoBy = -1;
-            } else party.place(i);
-        });
-        Party.Player p = party.current();
-        String where = i == 0 ? "Vor " + p.years.get(0) : i == p.years.size() ? "Nach " + p.years.get(i - 1) : "Zwischen " + p.years.get(i - 1) + " und " + p.years.get(i);
-        b.setContentDescription(where + (mine ? ", gewählt" : by != null ? ", Veto von " + party.players.get(by).name : ""));
-        b.setEnabled(party.phase == Party.Phase.PLACE || vetoBy >= 0 && !mine && by == null);
+        Button b = button(mine ? "?" : by != null ? "●" : "+", mine ? SongCard.YELLOW : by != null ? SongCard.ORANGE : 0, mine ? SongCard.PINK : by != null ? SongCard.ORANGE : SongCard.CYAN, () -> party.place(i));
+        b.setContentDescription(where(i) + (mine ? ", gewählt" : by != null ? ", Veto von " + party.players.get(by).name : ""));
+        b.setEnabled(party.phase == Party.Phase.PLACE);
         b.setPadding(0, 0, 0, 0);
         b.setMinWidth(0);
         b.setMinimumWidth(0);
