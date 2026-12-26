@@ -48,6 +48,11 @@ public class HelpActivity extends Activity {
         }
     }
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        Screen.fit(this, base);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         int chapter = getIntent().getIntExtra(CHAPTER, 0);
@@ -88,22 +93,23 @@ public class HelpActivity extends Activity {
         JSONObject c = chapters(this).getJSONObject(chapter);
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
+        list.setGravity(Gravity.CENTER_HORIZONTAL);
         int pad = dp(20);
         list.setPadding(pad, pad, pad, dp(40));
-        list.addView(text(c.getString("titel"), 28, 0));
+        list.addView(text(c.getString("titel"), 28, 0), new LinearLayout.LayoutParams(-1, -2));
         Button play = new Button(this);
         play.setText("▶  Als Video ansehen");
         play.setAllCaps(false);
         MainActivity.style(play, SongCard.YELLOW, SongCard.PINK, SongCard.NIGHT);
         play.setOnClickListener(v -> startActivity(new Intent(this, HelpActivity.class).putExtra(CHAPTER, chapter).putExtra(VIDEO, true)));
-        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(-2, -2);
         wide.topMargin = dp(14);
         list.addView(play, wide);
         JSONArray steps = c.getJSONArray("schritte");
         for (int i = 0; i < steps.length(); i++) {
             JSONObject s = steps.getJSONObject(i);
-            list.addView(text((i + 1) + ". " + s.getString("titel"), 22, 32));
-            list.addView(text(s.getString("text"), 18, 6));
+            list.addView(text((i + 1) + ". " + s.getString("titel"), 22, 32), new LinearLayout.LayoutParams(-1, -2));
+            list.addView(text(s.getString("text"), 18, 6), new LinearLayout.LayoutParams(-1, -2));
             ImageView picture = new ImageView(this);
             Bitmap image;
             try (InputStream in = getAssets().open("anleitung/" + s.getString("bild"))) {
@@ -119,7 +125,13 @@ public class HelpActivity extends Activity {
             p.topMargin = dp(14);
             list.addView(picture, p);
         }
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = new ScrollView(this) {
+            @Override protected void onMeasure(int w, int h) { // auch nach dem Drehen: lange Zeilen liest niemand gern
+                int side = Math.max(pad, (MeasureSpec.getSize(w) - dp(640)) / 2);
+                if (list.getPaddingLeft() != side) list.setPadding(side, pad, side, dp(40));
+                super.onMeasure(w, h);
+            }
+        };
         scroll.setFitsSystemWindows(true);
         scroll.setBackground(new NeonBackground());
         scroll.addView(list);

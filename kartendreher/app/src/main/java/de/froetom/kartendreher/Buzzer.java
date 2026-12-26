@@ -1,8 +1,10 @@
 package de.froetom.kartendreher;
 
 import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -51,7 +53,19 @@ final class Buzzer extends Dialog {
         board.setOrientation(LinearLayout.VERTICAL);
         board.setMotionEventSplittingEnabled(true);
         int n = names.size();
-        for (int i = 0; i < n; ) {
+        android.util.DisplayMetrics m = c.getResources().getDisplayMetrics();
+        boolean wide = GameLayout.wide(m.widthPixels, m.heightPixels);
+        if (wide) board.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; wide && i < n; ) { // quer: Spalten, die Felder zeigen nach oben und unten
+            boolean pair = n > 2 && i + 1 < n;
+            LinearLayout col = new LinearLayout(c);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.addView(field(i, names.get(i), pair ? 180 : n == 1 ? 0 : i == 0 ? 90 : -90), new LinearLayout.LayoutParams(-1, 0, 1));
+            if (pair) col.addView(field(i + 1, names.get(i + 1), 0), new LinearLayout.LayoutParams(-1, 0, 1));
+            board.addView(col, new LinearLayout.LayoutParams(0, -1, 1));
+            i += pair ? 2 : 1;
+        }
+        for (int i = 0; !wide && i < n; ) {
             // Zu zweit liegen sich die Felder gegenüber, ab drei Personen zeigen sie nach links und rechts
             boolean pair = n > 2 && i + 1 < n;
             LinearLayout row = new LinearLayout(c);
@@ -74,7 +88,7 @@ final class Buzzer extends Dialog {
         });
         root.addView(skip, new FrameLayout.LayoutParams(-1, bar, Gravity.BOTTOM));
         clock = new Clock(c);
-        int size = Math.round(104 * c.getResources().getDisplayMetrics().density);
+        int size = Math.round((wide ? 84 : 104) * c.getResources().getDisplayMetrics().density);
         FrameLayout.LayoutParams middle = new FrameLayout.LayoutParams(size, size, n == 1 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER);
         if (n > 1) middle.bottomMargin = bar;
         root.addView(clock, middle);
@@ -83,6 +97,11 @@ final class Buzzer extends Dialog {
         getWindow().setLayout(-1, -1);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         tick(SECONDS);
+        // Beim Hauen kippt das Handy leicht: Die Felder dürfen sich dabei nicht drehen
+        Activity a = (Activity) c;
+        int before = a.getRequestedOrientation();
+        a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);
+        setOnDismissListener(x -> a.setRequestedOrientation(before));
     }
 
     @SuppressLint("ClickableViewAccessibility") // Klick für Vorlesehilfen ist ebenfalls gesetzt
@@ -160,8 +179,9 @@ final class Buzzer extends Dialog {
             g.drawRoundRect(4 * d, 4 * d, w - 4 * d, h - 4 * d, 28 * d, 28 * d, paint);
             paint.setColor(SongCard.NIGHT);
             g.rotate(angle, w / 2, h / 2);
-            if (!won && angle != 0) g.translate(0, 22 * d); // näher an die Person, weg vom Countdown
             float room = (angle % 180 == 0 ? w : h) - 48 * d;
+            d *= Math.min(1, (angle % 180 == 0 ? h : w) / (190 * d)); // flache Felder: alles kleiner
+            if (!won) g.translate(0, 22 * d); // näher an die Person, weg vom Countdown
             String top = won ? "STOPP!" : name, bottom = won ? name : "Veto? Hau drauf!";
             line(g, top, w / 2, h / 2 + 4 * d, 64 * d, room);
             line(g, bottom, w / 2, h / 2 + 44 * d, won ? 44 * d : 20 * d, room);

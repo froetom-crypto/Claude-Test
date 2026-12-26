@@ -121,6 +121,7 @@ public class MainActivity extends ComponentActivity {
     View curtain; // Vorhang über der fremden Musik-App
     private TextView curtainText;
     private SongCard songCard;
+    private GameLayout game;
     HourGlass glass;
     private boolean resumed;
     private final Runnable comeBack = this::comeBack;
@@ -147,6 +148,11 @@ public class MainActivity extends ComponentActivity {
             handler.postDelayed(this, 700);
         }
     };
+
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(base);
+        Screen.fit(this, base);
+    }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -249,14 +255,13 @@ public class MainActivity extends ComponentActivity {
     }
 
     private View gameSide() {
-        LinearLayout box = column();
-        box.setBackground(new NeonBackground());
-        box.setGravity(Gravity.CENTER);
-        int p = dp(24);
-        box.setPadding(p, p, p, p);
-        box.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
+        LinearLayout stage = column(), box = column();
+        stage.setClipChildren(false); // das Siegel ragt über die Karte hinaus
+        game = new GameLayout(this, stage, box);
+        game.setBackground(new NeonBackground());
+        game.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
         songCard = new SongCard(this);
-        box.addView(songCard, new LinearLayout.LayoutParams(-1, 0, 1));
+        stage.addView(songCard, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text(20);
         status.setPadding(0, dp(16), 0, dp(16));
         glass = new HourGlass(this, prefs().getInt("glass", HourGlass.CHOICES[0]));
@@ -265,7 +270,7 @@ public class MainActivity extends ComponentActivity {
         news.setGravity(Gravity.CENTER_VERTICAL);
         news.addView(glass, new LinearLayout.LayoutParams(dp(96), dp(64)));
         news.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
-        box.addView(news, new LinearLayout.LayoutParams(-1, -2));
+        stage.addView(news, new LinearLayout.LayoutParams(-1, -2));
         // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
         Button scan = button("Karte scannen", v -> {
             if (missingSteps() > 0) askForCurtain();
@@ -313,7 +318,7 @@ public class MainActivity extends ComponentActivity {
         show(reveal, false);
         style(playPause, Color.TRANSPARENT, SongCard.CYAN, TEXT);
         style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
-        box.addView(row(playPause, reveal));
+        stage.addView(row(playPause, reveal));
         partyView = new PartyView(this, new PartyHost());
         partyView.setVisibility(View.GONE);
         box.addView(partyView, new LinearLayout.LayoutParams(-1, -2));
@@ -341,7 +346,7 @@ public class MainActivity extends ComponentActivity {
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
         soloViews = new View[] {scan, randomRow, partyRow, bottom};
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
-        return box;
+        return game;
     }
 
     // ---------- Partie mit Punkten ----------
@@ -488,6 +493,7 @@ public class MainActivity extends ComponentActivity {
         status.setText("");
         for (View v : soloViews) v.setVisibility(View.GONE);
         partyView.setVisibility(View.VISIBLE);
+        game.toTop();
         party.restartRound();
         JSONArray running = cards.get(party.card);
         if (running != null) { // schon gelegt: gleiches Lied noch einmal
@@ -503,6 +509,7 @@ public class MainActivity extends ComponentActivity {
         partyMode = false;
         reset();
         partyView.setVisibility(View.GONE);
+        game.toTop();
         for (View v : soloViews) v.setVisibility(View.VISIBLE);
         labelParty();
         status.setText("Scanne eine Karte oder zieh eine Zufallskarte.");
@@ -735,6 +742,7 @@ public class MainActivity extends ComponentActivity {
         glass.stop();
         ScanOptions o = new ScanOptions();
         o.setCaptureActivity(ScanActivity.class);
+        o.setOrientationLocked(false);
         o.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
         o.setBeepEnabled(false);
         o.setPrompt("QR-Code der Karte ins Bild halten");

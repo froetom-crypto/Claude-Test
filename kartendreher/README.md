@@ -53,6 +53,10 @@ Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.
 
 Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pinkes Kreuz mit Wackeln oder orange, wenn ein Veto die Karte holt; danach bleibt es als Siegel in der Ecke. `Ceremony.java` ist die Siegerehrung: eine von vier Shows (Vorhang, Plattenrennen, Rampenlicht, Umschlag, nie zweimal dieselbe hintereinander), dann Treppchen, ein Sonderpreis aus dem Spielstand und eins von drei Finalen.
 
+## Bildschirm drehen und Tablets
+
+Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; was nicht hineinpasst, lässt sich schieben. `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
+
 ## Ideen-Pinnwand
 
 `Ideas.java`: gemeinsame Wand für alle mit der App. Die Zettel liegen in einem kleinen Speicher unter `kartendreher-ideen.higgsfield.app` (Higgsfield-Website „kartendreher-ideen“, Cloudflare Worker mit D1-Datenbank; Kopie des Quelltexts in `pinnwand/`). Jede App hat eine zufällige Kennung, gespeichert wird nur deren Hash; abnehmen kann nur das Handy, das den Zettel angepinnt hat. Grenzen: 300 Zeichen, 20 Zettel je Handy und Stunde, 200 am Tag, 500 insgesamt. Lesen kann jeder, der die Adresse kennt.

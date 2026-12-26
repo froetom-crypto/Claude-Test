@@ -195,9 +195,10 @@ final class Ceremony extends Dialog {
             beams(g, w, h, t);
             if (t < SHOW) {
                 float u = t / (float) SHOW;
-                if (show == RACE) race(g, w, h, u);
-                else if (show == SPOT) spot(g, w, h, u);
-                else if (show == ENVELOPE) envelope(g, w, h, u);
+                float above = h - 72 * d; // über den Knöpfen
+                if (show == RACE) race(g, w, above, u);
+                else if (show == SPOT) spot(g, w, above, u);
+                else if (show == ENVELOPE) envelope(g, w, above, u);
                 else curtain(g, w, h, Math.max(0, (u - 0.85f) / 0.15f), t);
             } else {
                 podium(g, w, h, t - SHOW);
@@ -240,12 +241,12 @@ final class Ceremony extends Dialog {
             if (open > 1) return;
             float x = w / 2 + (float) Math.sin(t / 420.0) * w * 0.25f, y = h * 0.42f + (float) Math.cos(t / 610.0) * h * 0.12f;
             paint.setColor(0x44FFFFFF);
-            g.drawCircle(x, y, w * 0.34f, paint);
+            g.drawCircle(x, y, Math.min(w, h) * 0.34f, paint);
             int left = 3 - (int) (t * 3 / SHOW);
             sound(3 - left, ToneGenerator.TONE_PROP_BEEP, 200);
             float beat = 1 - (t * 3 % SHOW) / (float) SHOW;
             text(g, "Vorhang auf in", w / 2, h * 0.27f, 30 * d, w, Color.WHITE);
-            text(g, String.valueOf(left), w / 2, h * 0.52f, (110 + 60 * beat) * d, w, SongCard.YELLOW);
+            text(g, String.valueOf(left), w / 2, h * 0.52f, Math.min(170 * d, h * 0.36f) * (0.65f + 0.35f * beat), w, SongCard.YELLOW);
         }
 
         private void race(Canvas g, float w, float h, float u) {
@@ -266,7 +267,7 @@ final class Ceremony extends Dialog {
                 float x = from + (to - from) * Math.max(0, Math.min(1, goal * run + wobble));
                 paint.setColor(0x33FFFFFF);
                 g.drawRect(from - r, y + r, end, y + r + 2 * d, paint);
-                text(g, name(rank), from - r + 60 * d, y - r - 6 * d, 18 * d, 150 * d, color(rank));
+                text(g, name(rank), from - r + 60 * d, y - r - 3 * d, Math.min(18 * d, lane * 0.34f), 150 * d, color(rank));
                 disc(g, x, y, r, rank, x / r * 57);
             }
         }
@@ -277,12 +278,12 @@ final class Ceremony extends Dialog {
             float run = Math.min(1, u / 0.8f);
             int steps = n * 5 + order.get(0), at = (int) (steps * (1 - (1 - run) * (1 - run)));
             sound(at, run < 1 ? ToneGenerator.TONE_PROP_BEEP : ToneGenerator.TONE_PROP_ACK, run < 1 ? 50 : 300);
-            int cols = n < 3 ? 1 : 2, rows = (n + cols - 1) / cols;
+            int cols = GameLayout.wide((int) w, (int) h) ? (n < 5 ? n : (n + 1) / 2) : n < 3 ? 1 : 2, rows = (n + cols - 1) / cols;
             float cell = Math.min(h * 0.68f / rows, w / cols), r = cell * 0.27f;
             for (int rank = 0; rank < n; rank++) {
                 int who = order.get(rank);
-                boolean alone = cols == 2 && who == n - 1 && n % 2 == 1;
-                float x = alone ? w / 2 : w * (who % cols + 0.5f) / cols, y = h * 0.17f + h * 0.68f * (who / cols + 0.45f) / rows;
+                int inRow = who / cols < rows - 1 || n % cols == 0 ? cols : n % cols; // letzte Reihe mittig
+                float x = w / 2 + w / cols * (who % cols - (inRow - 1) / 2f), y = h * 0.17f + h * 0.68f * (who / cols + 0.45f) / rows;
                 boolean lit = at % n == who;
                 if (lit) {
                     paint.setColor(SongCard.YELLOW);
@@ -297,7 +298,8 @@ final class Ceremony extends Dialog {
                     g.drawCircle(x, y, r * 1.45f, paint);
                 }
                 disc(g, x, y, r, rank, 0);
-                text(g, name(rank), x, y + r * 1.45f + 24 * d, 22 * d, w / cols - 16 * d, lit ? SongCard.YELLOW : 0xAAFFFFFF);
+                float size = Math.min(22 * d, cell * 0.2f);
+                text(g, name(rank), x, y + r * 1.45f + size * 1.1f, size, w / cols - 16 * d, lit ? SongCard.YELLOW : 0xAAFFFFFF);
             }
         }
 
@@ -306,7 +308,7 @@ final class Ceremony extends Dialog {
             float shake = u < 0.5f ? (float) Math.sin(u * 90) * 10 * d * u * 2 : 0;
             float flap = clamp((u - 0.5f) / 0.12f), out = clamp((u - 0.6f) / 0.2f);
             out = out * out * (3 - 2 * out);
-            float half = Math.min(w * 0.4f, 170 * d), tall = half * 0.62f, x = w / 2 + shake, y = h * 0.6f;
+            float half = Math.min(Math.min(w * 0.4f, 170 * d), h * 0.26f), tall = half * 0.62f, x = w / 2 + shake, y = h * 0.6f;
             if (u < 0.5f) sound((int) (u * 16), ToneGenerator.TONE_PROP_BEEP, 60);
             else if (out > 0) sound(100, ToneGenerator.TONE_PROP_ACK, 300);
             paint.setColor(0xFFC98A12); // Innenseite und offene Lasche
@@ -316,8 +318,8 @@ final class Ceremony extends Dialog {
             paint.setColor(Color.WHITE);
             g.drawRoundRect(x - half * 0.88f, card, x + half * 0.88f, card + tall * 1.6f, 10 * d, 10 * d, paint);
             if (out > 0) {
-                text(g, "Platz 1", x, card + tall * 0.4f, 20 * d, half * 1.6f, 0xFFC2185B);
-                text(g, name(0), x, card + tall * 0.95f, 44 * d, half * 1.6f, SongCard.NIGHT);
+                text(g, "Platz 1", x, card + tall * 0.4f, Math.min(20 * d, tall * 0.2f), half * 1.6f, 0xFFC2185B);
+                text(g, name(0), x, card + tall * 0.95f, Math.min(44 * d, tall * 0.45f), half * 1.6f, SongCard.NIGHT);
             }
             paint.setColor(SongCard.YELLOW); // Vorderseite verdeckt den Rest der Karte
             path.rewind();
@@ -351,14 +353,17 @@ final class Ceremony extends Dialog {
 
         private void podium(Canvas g, float w, float h, long t) {
             int n = Math.min(3, order.size());
-            float base = h - 96 * d - Math.max(0, order.size() - 3) * 28 * d - (prize.isEmpty() ? 0 : 40 * d);
-            float block = Math.min(w * 0.3f, 150 * d), unit = Math.min(h * 0.11f, 110 * d), r = block * 0.3f;
+            // Quer steht das Treppchen rechts und der Text links daneben
+            boolean wide = GameLayout.wide((int) w, (int) h);
+            float mid = wide ? w * 0.7f : w / 2, room = wide ? w * 0.42f : w, words = wide ? w * 0.22f : w / 2;
+            float base = wide ? h - 76 * d : h - 96 * d - Math.max(0, order.size() - 3) * 28 * d - (prize.isEmpty() ? 0 : 40 * d);
+            float block = Math.min(Math.min(w * (wide ? 0.17f : 0.3f), 150 * d), h * 0.27f), unit = Math.min(h * 0.11f, 110 * d), r = block * 0.3f;
             for (int rank = n - 1; rank >= 0; rank--) {
                 float up = clamp((t - (n - 1 - rank) * STEP) / 600f);
                 if (up == 0) continue;
                 sound(200 + n - rank, rank == 0 ? ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD : ToneGenerator.TONE_PROP_BEEP2, rank == 0 ? 700 : 250);
                 up = 1 + 2.7f * (float) Math.pow(up - 1, 3) + 1.7f * (float) Math.pow(up - 1, 2); // leichtes Überschwingen
-                float x = w / 2 + (rank == 0 ? 0 : rank == 1 ? -1 : 1) * (block + 4 * d);
+                float x = mid + (rank == 0 ? 0 : rank == 1 ? -1 : 1) * (block + 4 * d);
                 float tall = unit * (places[rank] == 1 ? 3 : places[rank] == 2 ? 2.1f : 1.4f) * up, top = base - tall;
                 paint.setColor(color(rank));
                 g.drawRoundRect(x - block / 2, top, x + block / 2, base + 12 * d, 10 * d, 10 * d, paint);
@@ -375,10 +380,10 @@ final class Ceremony extends Dialog {
             paint.setColor(SongCard.NIGHT);
             g.drawRect(0, base, w, h, paint);
             if (t < n * STEP) return;
-            text(g, name(0) + " gewinnt!", w / 2, h * 0.12f, 42 * d, w, SongCard.YELLOW);
-            float y = base + 26 * d;
-            for (int i = 3; i < order.size(); i++, y += 28 * d) text(g, places[i] + ". " + name(i) + ", " + cards(i), w / 2, y, 18 * d, w, Color.WHITE);
-            if (!prize.isEmpty()) text(g, prize, w / 2, y + 4 * d, 18 * d, w, SongCard.CYAN);
+            text(g, name(0) + " gewinnt!", words, h * (wide ? 0.3f : 0.12f), 42 * d, room, SongCard.YELLOW);
+            float y = wide ? h * 0.3f + 44 * d : base + 26 * d;
+            for (int i = 3; i < order.size(); i++, y += 28 * d) text(g, places[i] + ". " + name(i) + ", " + cards(i), words, y, 18 * d, room, Color.WHITE);
+            if (!prize.isEmpty()) text(g, prize, words, y + 4 * d, 18 * d, room, SongCard.CYAN);
             finale(g, w, h, t - n * STEP);
         }
 

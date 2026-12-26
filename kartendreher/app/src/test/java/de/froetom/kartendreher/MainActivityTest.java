@@ -1046,4 +1046,66 @@ public class MainActivityTest {
             assertTrue(find(Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView(), TextView.class, "Partie mit Punkten") != null);
         }
     }
+
+    private static int[] place(View v) {
+        int[] at = new int[2];
+        v.getLocationInWindow(at);
+        return new int[] {at[0], at[1], at[0] + v.getWidth(), at[1] + v.getHeight()};
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w390dp-h800dp-port-xhdpi") public void drehenLaesstPartieUndLiedWeiterlaufen() {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+        p.song("de-aaaa0039/210", 1960);
+        p.place(0);
+        p.confirm();
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity a = c.get();
+        View root = a.getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        View card = find(root, SongCard.class, null), party = find(root, PartyView.class, null);
+        assertTrue("hochkant: Karte über der Bedienung", place(card)[3] <= place(party)[1]);
+
+        RuntimeEnvironment.setQualifiers("w800dp-h390dp-land-xhdpi");
+        c.configurationChange(RuntimeEnvironment.getApplication().getResources().getConfiguration());
+        wait(1);
+        assertTrue("dieselbe App läuft weiter", c.get() == a && !a.isFinishing() && !a.isDestroyed());
+        assertTrue(party.isShown());
+        assertTrue(find(party, TextView.class, "Auflösen") != null);
+        View game = find(root, GameLayout.class, null);
+        game.measure(View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY));
+        game.layout(0, 0, 1600, 780);
+        assertTrue("quer: Karte links neben der Bedienung", place(card)[2] <= place(party)[0]);
+        assertTrue("Karte bleibt groß genug", card.getHeight() > 300);
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w800dp-h1280dp-port-mdpi") public void aufTabletsWirdAllesGroesser() {
+        assertEquals(1, Screen.scale(411), 0);
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertEquals(1.6f, a.getResources().getDisplayMetrics().density, 0.01f);
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w390dp-h800dp-port-xhdpi") public void waehrendDesBuzzernsDrehtSichNichts() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        int before = a.getRequestedOrientation();
+        Buzzer b = new Buzzer(a, java.util.Arrays.asList("Ben", "Cem"), i -> { });
+        b.show();
+        assertEquals(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LOCKED, a.getRequestedOrientation());
+        wait(12);
+        assertFalse(b.isShowing());
+        assertEquals(before, a.getRequestedOrientation());
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "w800dp-h390dp-land-mdpi") public void anleitungPasstNachDemDrehen() {
+        HelpActivity a = Robolectric.buildActivity(HelpActivity.class, new Intent().putExtra(HelpActivity.CHAPTER, 0)).setup().get();
+        View scroll = find(a.getWindow().getDecorView(), android.widget.ScrollView.class, null);
+        TextView title = (TextView) find(scroll, TextView.class, null);
+        for (int[] size : new int[][] {{800, 390}, {390, 800}}) {
+            scroll.measure(View.MeasureSpec.makeMeasureSpec(size[0], View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size[1], View.MeasureSpec.EXACTLY));
+            assertEquals(Math.min(640, size[0] - 40), title.getMeasuredWidth());
+        }
+    }
 }

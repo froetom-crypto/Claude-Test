@@ -1,0 +1,73 @@
+package de.froetom.kartendreher;
+
+import android.content.Context;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ScrollView;
+
+/**
+ * Karte und Bedienung: hochkant untereinander, quer nebeneinander. Entscheidend ist nur die Form der Fläche,
+ * so passt es auch auf Tablets, Faltgeräten und im geteilten Bildschirm. Was nicht hineinpasst, lässt sich schieben.
+ */
+final class GameLayout extends ViewGroup {
+    private static final int PHONE_PADDING = 24, WIDE_PADDING = 12, WIDEST = 560, BAR = 8;
+    private final View stage;
+    private final ScrollView scroll;
+
+    GameLayout(Context c, View stage, View controls) {
+        super(c);
+        this.stage = stage;
+        scroll = new ScrollView(c);
+        scroll.setScrollbarFadingEnabled(false); // zeigt, dass es weitergeht
+        scroll.setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
+        scroll.setPadding(0, 0, dp(BAR), 0); // der Balken liegt neben den Knöpfen, im Rand
+        setClipChildren(false);
+        scroll.addView(controls, new LayoutParams(-1, -2));
+        addView(stage);
+        addView(scroll);
+    }
+
+    static boolean wide(int w, int h) {
+        return w > h * 1.1f;
+    }
+
+    void toTop() {
+        scroll.scrollTo(0, 0);
+    }
+
+    @Override protected void onMeasure(int ws, int hs) {
+        int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
+        setMeasuredDimension(w, h);
+        int pad = dp(wide(w, h) ? WIDE_PADDING : PHONE_PADDING), inW = Math.max(0, w - 2 * pad), inH = Math.max(0, h - 2 * pad);
+        if (wide(w, h)) {
+            int right = Math.min(dp(WIDEST), (inW - pad) / 2);
+            measure(scroll, right + dp(BAR), inH, MeasureSpec.AT_MOST);
+            measure(stage, Math.max(0, inW - pad - right), inH, MeasureSpec.EXACTLY);
+        } else {
+            int both = Math.min(dp(WIDEST), inW);
+            measure(scroll, both + dp(BAR), inH * 3 / 5, MeasureSpec.AT_MOST);
+            measure(stage, both, Math.max(0, inH - scroll.getMeasuredHeight()), MeasureSpec.EXACTLY);
+        }
+    }
+
+    private static void measure(View v, int w, int h, int mode) {
+        v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, mode));
+    }
+
+    @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int w = r - l, h = b - t, sw = stage.getMeasuredWidth(), sh = stage.getMeasuredHeight(), cw = scroll.getMeasuredWidth(), ch = scroll.getMeasuredHeight();
+        if (wide(w, h)) {
+            int pad = dp(WIDE_PADDING), y = (h - ch) / 2;
+            stage.layout(pad, pad, pad + sw, pad + sh);
+            scroll.layout(w - pad + dp(BAR) - cw, y, w - pad + dp(BAR), y + ch);
+        } else {
+            int pad = dp(PHONE_PADDING), x = (w - sw) / 2;
+            stage.layout(x, pad, x + sw, pad + sh);
+            scroll.layout(x, pad + sh, x + cw, pad + sh + ch);
+        }
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+}

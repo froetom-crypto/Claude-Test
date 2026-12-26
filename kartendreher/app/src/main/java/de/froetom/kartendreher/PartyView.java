@@ -180,6 +180,7 @@ final class PartyView extends LinearLayout {
         Runnable go = b::performClick;
         b.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                b.getParent().requestDisallowInterceptTouchEvent(true); // leichtes Wackeln soll nicht schieben
                 b.setPressed(true);
                 b.setText("Weiter halten …");
                 b.postDelayed(go, HOLD);
