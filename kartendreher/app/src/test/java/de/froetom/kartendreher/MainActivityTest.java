@@ -487,7 +487,7 @@ public class MainActivityTest {
         assertTrue("ohne Namen geht es nicht los", dialog.isShowing());
         View names = dialog.getWindow().getDecorView();
         find(names, android.widget.EditText.class, "").setText("Anna");
-        ((android.widget.EditText) ((ViewGroup) find(names, android.widget.EditText.class, "Anna").getParent()).getChildAt(1)).setText("Ben");
+        find(((ViewGroup) find(names, android.widget.EditText.class, "Anna").getParent().getParent()).getChildAt(1), android.widget.EditText.class, "").setText("Ben");
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         assertFalse(find(root, TextView.class, "Karte scannen").isShown());
         assertTrue(find(root, TextView.class, "Anna ist dran") != null);
@@ -1129,5 +1129,65 @@ public class MainActivityTest {
             assertTrue("Zahl passt hinein", first.getPaint().measureText("2008") <= first.getWidth());
             if (cards < 10) assertTrue("alles ohne Schieben zu sehen", ((View) first.getParent()).getWidth() <= width);
         }
+    }
+
+    @Test public void generationBekommtZweiVonDreiLiedernAusIhrerZeit() {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (int y = 1950; y < 2025; y++) for (int i = 0; i < 20; i++) all.add("de/" + (y * 100 + i));
+        for (Generation g : Generation.values()) {
+            prefs.edit().clear().commit();
+            Deck deck = new Deck(prefs);
+            deck.year = k -> Integer.parseInt(k.substring(3)) / 100;
+            int own = 0;
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < 150; i++) {
+                String key = deck.draw(all, k -> false, g);
+                assertTrue("doppelt", seen.add(key));
+                if (g.knows(deck.year.applyAsInt(key))) own++;
+            }
+            assertTrue(g + ": " + own, own > 70 && own < 130);
+        }
+    }
+
+    @Test public void vorgeladenWirdFuerDieNaechstenPersonen() {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (int i = 0; i < 100; i++) all.add("de/" + i);
+        Deck deck = new Deck(prefs);
+        java.util.List<String> four = deck.upcoming(all, java.util.Arrays.asList(Generation.X, Generation.Z, Generation.X, Generation.Z));
+        assertEquals(four.get(3), deck.draw(all, four.get(3)::equals, Generation.Z)); // das fertig geladene
+        assertEquals(four.get(0), deck.draw(all, k -> false, Generation.X));
+        java.util.List<String> then = deck.upcoming(all, java.util.Arrays.asList(Generation.Z, null));
+        assertEquals(2, then.size());
+        assertEquals(four.get(1), then.get(0));
+        assertFalse(then.contains(four.get(2))); // für X wird gerade nichts gebraucht
+    }
+
+    @Test public void generationWaehlenBeimNamenUndInDerPartie() {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        prefs.edit().putString("names", "Anna\nBen").commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie mit Punkten");
+        android.app.AlertDialog who = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        tap(who.getWindow().getDecorView(), "Alter?");
+        android.app.AlertDialog pick = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        org.robolectric.Shadows.shadowOf(pick).clickOnItem(Generation.Y.ordinal() + 1);
+        wait(1);
+        who.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        assertEquals(Generation.Y, Party.load(prefs.getString("party", "")).players.get(0).generation);
+        assertEquals("Y\n", prefs.getString("generations", ""));
+        View party = find(root, PartyView.class, null);
+        assertTrue(find(party, TextView.class, "Anna · Y") != null);
+        tap(party, "Gen Y"); // mitten in der Partie ändern
+        org.robolectric.Shadows.shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(Generation.ALPHA.ordinal() + 1);
+        wait(1);
+        assertEquals(Generation.ALPHA, Party.load(prefs.getString("party", "")).players.get(0).generation);
+        assertTrue(find(party, TextView.class, "Gen Alpha") != null);
+        tap(party, "Lied abspielen");
+        wait(1);
+        assertEquals(Party.Phase.PLACE, Party.load(prefs.getString("party", "")).phase);
     }
 }

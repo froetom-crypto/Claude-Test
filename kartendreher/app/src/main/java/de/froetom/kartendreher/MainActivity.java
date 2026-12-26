@@ -175,6 +175,7 @@ public class MainActivity extends ComponentActivity {
             throw new IllegalStateException(e);
         }
         deck = new Deck(getSharedPreferences("app", MODE_PRIVATE));
+        deck.year = key -> cards.get(key).optInt(4);
         audio = getSystemService(AudioManager.class);
         setVolumeControlStream(AudioManager.STREAM_MUSIC); // Lautstärketasten regeln immer die Musik
         FrameLayout root = new FrameLayout(this);
@@ -405,9 +406,18 @@ public class MainActivity extends ComponentActivity {
                 }
             }
             prefs().edit().putString("party", party.save()).apply();
+            preload(); // passend zu denen, die als Nächste dran sind
         }
 
         @Override public String hits() { return deck.shortLabel(); }
+        @Override public void chooseGeneration(Party.Player p) {
+            askGeneration(p.name, p.generation, g -> {
+                p.generation = g;
+                changed();
+                partyView.refresh();
+            });
+        }
+
         @Override public void chooseHits() { askEdition(partyView::refresh); }
         @Override public void leave() { leaveParty(); }
         @Override public void askDelete() { askDeleteParty(); }
@@ -459,7 +469,7 @@ public class MainActivity extends ComponentActivity {
         TextView info = text(16);
         info.setGravity(Gravity.START);
         info.setPadding(0, dp(8), 0, dp(8));
-        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.");
+        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Wähle neben dem Namen die Generation. Zwei von drei Liedern kommen dann aus der passenden Zeit.");
         Button hits = button("♫ Lieder: " + deck.shortLabel(), null);
         hits.setOnClickListener(v -> askEdition(() -> hits.setText("♫ Lieder: " + deck.shortLabel())));
         style(hits, Color.TRANSPARENT, SongCard.LIME, TEXT);
@@ -467,9 +477,9 @@ public class MainActivity extends ComponentActivity {
         list.addView(info);
         LinearLayout names = column();
         list.addView(names);
-        String[] last = prefs().getString("names", "").split("\n");
-        for (int i = 0; i < Math.max(2, last.length); i++) addName(names, i < last.length ? last[i] : "");
-        Button more = button("+ Person dazu", v -> addName(names, "").requestFocus());
+        String[] last = prefs().getString("names", "").split("\n"), ages = prefs().getString("generations", "").split("\n", -1);
+        for (int i = 0; i < Math.max(2, last.length); i++) addName(names, i < last.length ? last[i] : "", i < ages.length ? Generation.of(ages[i]) : null);
+        Button more = button("+ Person dazu", v -> addName(names, "", null).requestFocus());
         list.addView(more, new LinearLayout.LayoutParams(-1, -2));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
@@ -480,10 +490,13 @@ public class MainActivity extends ComponentActivity {
                 .setNegativeButton("Abbrechen", null)
                 .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            List<String> chosen = new ArrayList<>();
+            List<String> chosen = new ArrayList<>(), generations = new ArrayList<>();
             for (int i = 0; i < names.getChildCount(); i++) {
-                String n = ((EditText) names.getChildAt(i)).getText().toString().trim();
-                if (!n.isEmpty()) chosen.add(n);
+                String n = ((EditText) ((ViewGroup) names.getChildAt(i)).getChildAt(0)).getText().toString().trim();
+                if (n.isEmpty()) continue;
+                chosen.add(n);
+                Generation g = (Generation) names.getChildAt(i).getTag();
+                generations.add(g == null ? "" : g.name());
             }
             if (chosen.size() < 2) {
                 Toast.makeText(this, "Trage mindestens zwei Namen ein.", Toast.LENGTH_LONG).show();
@@ -492,13 +505,15 @@ public class MainActivity extends ComponentActivity {
             List<Integer> years = new ArrayList<>();
             for (int i = 0; i < chosen.size(); i++) years.add(cards.get(deck.drawSilent(songs.keySet())).optInt(4));
             party = Party.start(chosen, years);
-            prefs().edit().putString("names", String.join("\n", chosen)).putString("party", party.save()).apply();
+            for (int i = 0; i < chosen.size(); i++) party.players.get(i).generation = Generation.of(generations.get(i));
+            prefs().edit().putString("names", String.join("\n", chosen)).putString("generations", String.join("\n", generations)).putString("party", party.save()).apply();
             dialog.dismiss();
             enterParty();
         });
     }
 
-    private EditText addName(LinearLayout names, String name) {
+    /** Eine Zeile: Name und Generation (steht als Tag an der Zeile). */
+    private EditText addName(LinearLayout names, String name, Generation g) {
         EditText e = new EditText(this);
         e.setHint("Name " + (names.getChildCount() + 1));
         e.setText(name);
@@ -507,8 +522,34 @@ public class MainActivity extends ComponentActivity {
         e.setMinHeight(dp(48));
         e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PERSON_NAME | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(14)});
-        names.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout line = new LinearLayout(this);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        line.setTag(g);
+        line.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+        Button age = button(Generation.brief(g), null);
+        age.setOnClickListener(v -> askGeneration(e.getText().toString().trim(), (Generation) line.getTag(), x -> {
+            line.setTag(x);
+            age.setText(Generation.brief(x));
+        }));
+        style(age, Color.TRANSPARENT, SongCard.VIOLET, TEXT);
+        line.addView(age, new LinearLayout.LayoutParams(-2, -2));
+        names.addView(line, new LinearLayout.LayoutParams(-1, -2));
         return e;
+    }
+
+    private void askGeneration(String name, Generation now, java.util.function.Consumer<Generation> done) {
+        Generation[] all = Generation.values();
+        String[] items = new String[all.length + 1];
+        items[0] = "Egal, alles gemischt";
+        for (int i = 0; i < all.length; i++) items[i + 1] = all[i].label + " (" + all[i].born() + ")\nLieder " + all[i].music();
+        new AlertDialog.Builder(this)
+                .setTitle(name.isEmpty() ? "Welche Generation?" : name + ": Welche Generation?")
+                .setSingleChoiceItems(items, now == null ? 0 : now.ordinal() + 1, (d, i) -> {
+                    d.dismiss();
+                    done.accept(i == 0 ? null : all[i - 1]);
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
     }
 
     private void enterParty() {
@@ -783,7 +824,9 @@ public class MainActivity extends ComponentActivity {
     /** Die nächsten Zufallslieder schon laden, damit sie ohne Pause starten. Geht nur bei Hörproben. */
     private void preload() {
         Map<Long, String> next = new LinkedHashMap<>();
-        if (service == Service.CLIP) for (String key : deck.upcoming(songs.keySet(), ahead)) {
+        List<Generation> turns = new ArrayList<>();
+        for (int i = 0; i < ahead; i++) turns.add(partyMode ? party.players.get((party.turn + i) % party.players.size()).generation : null);
+        if (service == Service.CLIP) for (String key : deck.upcoming(songs.keySet(), turns)) {
             JSONArray song = songs.get(key);
             next.put(song.optLong(2), song.optString(3));
         }
@@ -792,7 +835,7 @@ public class MainActivity extends ComponentActivity {
 
     private void drawCard() {
         reset();
-        play(cards.get(deck.draw(songs.keySet(), k -> clip.loaded(songs.get(k).optLong(2)))));
+        play(cards.get(deck.draw(songs.keySet(), k -> clip.loaded(songs.get(k).optLong(2)), partyMode ? party.current().generation : null)));
         preload();
     }
 

@@ -53,6 +53,10 @@ Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.
 
 Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pinkes Kreuz mit Wackeln oder orange, wenn ein Veto die Karte holt; danach bleibt es als Siegel in der Ecke. `Ceremony.java` ist die Siegerehrung: eine von vier Shows (Vorhang, Plattenrennen, Rampenlicht, Umschlag, nie zweimal dieselbe hintereinander), dann Treppchen, ein Sonderpreis aus dem Spielstand und eins von drei Finalen.
 
+### Generationen
+
+`Generation.java`: Babyboomer, X, Y, Z und Alpha mit Geburtsjahren und der Musik dazu. Gewählt wird neben dem Namen oder in der Partie über den violetten Knopf bzw. das Namensfeld; gilt ab dem nächsten Lied. Zwei von drei Liedern kommen aus der eigenen Zeit, das dritte aus einer anderen (`Deck.pick`), sonst wäre das Jahr zu leicht zu raten. Sind die Lieder aus der eigenen Zeit in der gewählten Ausgabe aufgebraucht, kommt irgendein neues. Startkarten und gekaufte Karten sind für alle gemischt. Vorgeladen wird passend zu denen, die als Nächste dran sind.
+
 ## Bildschirm drehen und Tablets
 
 Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; was nicht hineinpasst, lässt sich schieben. `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. In der Partie liegt die Zeitreihe (`Timeline.java`) als eigener Streifen über der ganzen Breite; die Kärtchen richten sich nach dem Platz, nicht nach der eingestellten Schriftgröße. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
