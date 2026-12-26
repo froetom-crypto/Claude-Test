@@ -1,9 +1,9 @@
 package de.froetom.kartendreher;
 
-/** Welche Lieder jemand bekommt: Kinder nur neuere, die Ältesten keine ganz neuen, alle dazwischen das volle Programm. Die Geburtsjahre sind üblich, aber nicht einheitlich festgelegt. */
+/** Welche Lieder jemand bekommt: Kinder nur neuere, die Älteren keine ganz neuen, Y und Z das volle Programm. Die Geburtsjahre sind üblich, aber nicht einheitlich festgelegt. */
 enum Generation {
     BOOMER("Babyboomer", "Boomer", 1946, 1964, 0, 2010),
-    X("Generation X", "X", 1965, 1980, 0, 9999),
+    X("Generation X", "X", 1965, 1980, 0, 2015),
     Y("Generation Y", "Y", 1981, 1996, 0, 9999),
     Z("Generation Z", "Z", 1997, 2012, 0, 9999),
     ALPHA("Generation Alpha", "Alpha", 2013, 9999, 2010, 9999);

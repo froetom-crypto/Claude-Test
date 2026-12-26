@@ -1146,7 +1146,7 @@ public class MainActivityTest {
                 newest = Math.max(newest, y);
             }
             assertEquals(g.name(), g == Generation.ALPHA ? 2010 : 1950, oldest);
-            assertEquals(g.name(), g == Generation.BOOMER ? 2010 : 2024, newest);
+            assertEquals(g.name(), g == Generation.BOOMER ? 2010 : g == Generation.X ? 2015 : 2024, newest);
         }
     }
 
