@@ -209,8 +209,8 @@ final class SongCard extends FrameLayout {
         stamp.setAlpha((int) (205 * in * (1 - out)));
         c.drawRoundRect(midX - half, midY - half, midX + half, midY + half, radius(), radius(), stamp);
 
-        float big = half * 0.52f * (1.5f - 0.5f * in), r = big + (19 * d - big) * out;
-        float x = midX + (half - 13 * d) * out, y = midY - half * 0.12f * (1 - out) - (half - 13 * d) * out;
+        float big = half * 0.52f * (1.5f - 0.5f * in), seal = Math.min(19 * d, half * 0.19f), r = big + (seal - big) * out;
+        float edge = half - seal * 0.5f, x = midX + edge * out, y = midY - half * 0.12f * (1 - out) - edge * out;
         stamp.setColor(NIGHT);
         c.drawCircle(x, y, r, stamp);
         stamp.setStyle(Paint.Style.STROKE);

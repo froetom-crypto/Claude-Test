@@ -381,6 +381,7 @@ public class MainActivity extends ComponentActivity {
         @Override public String hits() { return deck.shortLabel(); }
         @Override public void chooseHits() { askEdition(partyView::refresh); }
         @Override public void leave() { leaveParty(); }
+        @Override public void askDelete() { askDeleteParty(); }
 
         @Override public void newParty() {
             leaveParty();
@@ -405,6 +406,21 @@ public class MainActivity extends ComponentActivity {
                 .setTitle("Partie läuft noch")
                 .setPositiveButton("Fortsetzen", (d, w) -> enterParty())
                 .setNegativeButton("Neue Partie", (d, w) -> askPlayers())
+                .setNeutralButton("Löschen", (d, w) -> askDeleteParty())
+                .show();
+    }
+
+    private void askDeleteParty() {
+        new AlertDialog.Builder(this)
+                .setTitle("Partie löschen?")
+                .setMessage("Alle Karten und Münzen dieser Partie sind dann weg.")
+                .setPositiveButton("Löschen", (d, w) -> {
+                    party = null;
+                    prefs().edit().remove("party").apply();
+                    leaveParty();
+                    status.setText("Die Partie ist gelöscht.");
+                })
+                .setNegativeButton("Behalten", null)
                 .show();
     }
 

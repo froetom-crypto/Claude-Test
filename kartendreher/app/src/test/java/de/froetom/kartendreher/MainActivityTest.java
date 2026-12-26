@@ -1013,4 +1013,37 @@ public class MainActivityTest {
         assertEquals(2, wall.size());
         assertEquals(null, find(box, TextView.class, "Teams gegeneinander"));
     }
+
+    @Test public void laufendePartieLaesstSichLoeschen() {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        for (boolean inside : new boolean[] {true, false}) { // mitten im Lied oder vom Start aus
+            Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+            p.song("de-aaaa0039/210", 1960);
+            p.place(0);
+            p.confirm();
+            p.reveal();
+            prefs.edit().putString("party", p.save()).commit();
+            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+            tap(root, "Partie fortsetzen");
+            android.app.AlertDialog running = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            running.getButton(inside ? android.app.AlertDialog.BUTTON_POSITIVE : android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
+            wait(1);
+            PartyView view = find(root, PartyView.class, null);
+            if (inside) {
+                tap(view, "Partie löschen");
+                ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_NEGATIVE).performClick();
+                wait(1);
+                assertTrue("behalten heißt behalten", view.isShown() && prefs.contains("party"));
+                tap(view, "Partie löschen");
+            }
+            ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            wait(1);
+            assertFalse(prefs.contains("party"));
+            assertFalse(view.isShown());
+            assertFalse("Karte wieder verdeckt", find(root, SongCard.class, null).open());
+            assertTrue(find(root, TextView.class, "Partie mit Punkten").isShown());
+            assertTrue(find(Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView(), TextView.class, "Partie mit Punkten") != null);
+        }
+    }
 }

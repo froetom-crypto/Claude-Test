@@ -34,6 +34,8 @@ final class PartyView extends LinearLayout {
         String hits();
         void chooseHits();
         void leave();
+        /** Fragt nach und löscht dann die laufende Partie. */
+        void askDelete();
     }
 
     static final int HOLD = 700;
@@ -141,8 +143,14 @@ final class PartyView extends LinearLayout {
                 action("Neue Partie", SongCard.YELLOW, SongCard.PINK, host::newParty);
                 action("Siegerehrung noch einmal", 0, SongCard.CYAN, this::celebrate);
         }
-        Button leave = button("Zum Start (Partie wird gespeichert)", 0, Color.TRANSPARENT, host::leave);
-        if (party.phase != Party.Phase.VETO) actions.addView(leave, new LayoutParams(-1, -2)); // beim Veto nur, was man dann braucht
+        if (party.phase != Party.Phase.VETO) { // beim Veto nur, was man dann braucht
+            LinearLayout row = new LinearLayout(getContext());
+            Button leave = button("Zum Start", 0, Color.TRANSPARENT, host::leave);
+            leave.setContentDescription("Zum Start, die Partie wird gespeichert");
+            row.addView(leave, new LayoutParams(0, -2, 1));
+            if (party.phase != Party.Phase.OVER) row.addView(button("Partie löschen", 0, Color.TRANSPARENT, host::askDelete), new LayoutParams(0, -2, 1));
+            actions.addView(row, new LayoutParams(-1, -2));
+        }
         View goal = active, spot = chosen;
         post(() -> {
             if (goal != null) scoreScroll.smoothScrollTo(Math.max(0, goal.getLeft() - dp(24)), 0);
