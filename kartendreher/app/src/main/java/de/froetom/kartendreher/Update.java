@@ -16,7 +16,6 @@ import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -31,14 +30,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Neue Versionen von der öffentlichen GitHub-Seite holen. Android installiert sie nur,
+ * Neue Versionen aus dem öffentlichen GitHub-Projekt holen. Android installiert sie nur,
  * wenn sie mit demselben Schlüssel unterschrieben sind, und fragt vorher immer nach.
  */
 final class Update {
-    /** Veröffentlichungen heißen „kartendreher-<versionCode>“; im selben Projekt liegen auch andere Dinge. */
-    static final String TAG = "kartendreher-";
-    private static final String RELEASES = "https://api.github.com/repos/froetom-crypto/Claude-Test/releases?per_page=30";
-    private static final String TRUSTED = "https://github.com/froetom-crypto/Claude-Test/releases/download/";
+    private static final String PROJECT = "https://raw.githubusercontent.com/froetom-crypto/Claude-Test/refs/heads/";
+    /** Hier liegen version.json und die APK; wird der Zweig einmal übernommen, geht es auf main weiter. */
+    static final String[] PLACES = {PROJECT + "main/kartendreher/download/", PROJECT + "claude/sleepy-carson-mgwwvg/kartendreher/download/"};
 
     static Clip.Http http = Clip::download; // im Test ersetzt
     static Executor worker = Executors.newSingleThreadExecutor();
@@ -53,20 +51,16 @@ final class Update {
         this.url = url;
     }
 
-    /** Neueste Veröffentlichung, die neuer als installed ist, sonst null. */
-    static Update newest(String json, int installed) throws JSONException {
-        JSONArray all = new JSONArray(json);
+    /** Neueste Version, die neuer als installed ist, sonst null. Ein Ort ohne Datei zählt nicht. */
+    static Update newest(int installed) {
         Update best = null;
-        for (int i = 0; i < all.length(); i++) {
-            JSONObject r = all.getJSONObject(i);
-            String tag = r.getString("tag_name");
-            if (!tag.matches(TAG + "\\d{1,6}") || r.optBoolean("draft") || r.optBoolean("prerelease")) continue;
-            int code = Integer.parseInt(tag.substring(TAG.length()));
-            if (code <= installed || best != null && code <= best.code) continue;
-            JSONArray files = r.getJSONArray("assets");
-            for (int k = 0; k < files.length(); k++) {
-                String url = files.getJSONObject(k).getString("browser_download_url");
-                if (url.startsWith(TRUSTED) && url.endsWith(".apk")) best = new Update(code, r.optString("name", tag), r.optString("body"), url);
+        for (String place : PLACES) {
+            try {
+                JSONObject o = new JSONObject(http.get(place + "version.json"));
+                int code = o.getInt("code");
+                if (code > (best == null ? installed : best.code)) best = new Update(code, o.getString("name"), o.getString("notes"), place + "kartendreher-" + code + ".apk");
+            } catch (IOException | JSONException e) {
+                Log.i("Kartendreher", "Kein Update unter " + place + ": " + e.getMessage());
             }
         }
         return best;
@@ -78,11 +72,10 @@ final class Update {
         Context app = c.getApplicationContext();
         worker.execute(() -> {
             try {
-                int installed = app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionCode;
-                Update u = newest(http.get(RELEASES), installed);
+                Update u = newest(app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionCode);
                 if (u != null) main.post(() -> found.accept(u));
-            } catch (IOException | JSONException | PackageManager.NameNotFoundException e) {
-                Log.w("Kartendreher", "Update", e);
+            } catch (PackageManager.NameNotFoundException e) {
+                throw new IllegalStateException(e);
             }
         });
     }

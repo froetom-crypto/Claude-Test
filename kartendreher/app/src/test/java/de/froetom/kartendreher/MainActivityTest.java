@@ -663,21 +663,25 @@ public class MainActivityTest {
         assertTrue(made.isEmpty());
     }
 
-    private static String release(String tag, String url) {
-        return "{\"tag_name\":\"" + tag + "\",\"name\":\"Kartendreher " + tag + "\",\"body\":\"Neues\",\"assets\":[{\"browser_download_url\":\"" + url + "\"}]}";
+    private static String version(int code) {
+        return "{\"code\":" + code + ",\"name\":\"Kartendreher " + code + "\",\"notes\":\"Neues\"}";
     }
 
-    @Test public void updateNimmtDieNeuesteEigeneVersion() throws Exception {
-        String ok = "https://github.com/froetom-crypto/Claude-Test/releases/download/x/k.apk";
-        String json = "[" + release("anderes-99", ok) + "," + release("kartendreher-20", ok) + "," + release("kartendreher-22", ok)
-                + "," + release("kartendreher-30", "https://boese.test/k.apk") + "," + release("kartendreher-21", ok) + "]";
-        assertEquals(22, Update.newest(json, 19).code);
-        assertEquals(null, Update.newest(json, 22));
-        assertEquals(null, Update.newest("[]", 1));
+    @Test public void updateNimmtDieNeuesteVersion() {
+        Update.http = url -> {
+            if (url.contains("/main/")) throw new IOException("HTTP 404");
+            return version(22);
+        };
+        assertTrue(Update.newest(19).url.endsWith("mgwwvg/kartendreher/download/kartendreher-22.apk"));
+        assertEquals(null, Update.newest(22));
+        Update.http = url -> version(url.contains("/main/") ? 23 : 22);
+        assertEquals(23, Update.newest(19).code);
+        Update.http = url -> "kaputt";
+        assertEquals(null, Update.newest(1));
     }
 
     @Test public void updateWirdBeimStartAngeboten() {
-        Update.http = url -> "[" + release("kartendreher-999999", "https://github.com/froetom-crypto/Claude-Test/releases/download/x/k.apk") + "]";
+        Update.http = url -> version(999999);
         Robolectric.buildActivity(MainActivity.class).setup();
         shadowOf(Looper.getMainLooper()).idle();
         View dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();

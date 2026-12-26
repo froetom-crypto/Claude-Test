@@ -37,7 +37,7 @@ Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.
 
 ## Neue Versionen
 
-Beim Start sieht die App in den GitHub-Veröffentlichungen dieses Projekts nach (`Update.java`) und bietet „Jetzt aktualisieren“ an. Eine Veröffentlichung braucht den Tag `kartendreher-<versionCode>`, einen Namen wie „Kartendreher 1.9“, einen kurzen Text (steht im Dialog) und die APK. Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Der Schlüssel gehört nicht ins Projekt.
+Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (alte löschen) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Der Schlüssel gehört nicht ins Projekt.
 
 ## Anleitung
 
