@@ -82,6 +82,15 @@ final class Update {
         }
     }
 
+    /** Beim ersten Öffnen einer neuen Version sagen, dass sie da ist. */
+    static void announce(Context c) {
+        SharedPreferences p = c.getSharedPreferences("app", Context.MODE_PRIVATE);
+        PackageInfo me = installed(c);
+        if (p.getInt("version", 0) == me.versionCode) return;
+        p.edit().putInt("version", me.versionCode).apply();
+        Toast.makeText(c, "Version " + me.versionName + " ist installiert ✓", Toast.LENGTH_LONG).show();
+    }
+
     /** Still nachsehen; ohne Netz oder ohne neue Version passiert nichts. */
     static void check(Context c, Consumer<Update> found) {
         Handler main = new Handler(Looper.getMainLooper());

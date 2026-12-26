@@ -37,7 +37,7 @@ Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.
 
 ## Neue Versionen
 
-Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (alte löschen) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
+Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (die vorige behalten, ältere löschen: GitHub liefert `version.json` einige Minuten verzögert) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
 
 ## Anleitung
 

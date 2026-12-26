@@ -769,4 +769,12 @@ public class MainActivityTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
         assertTrue(find(a.getWindow().getDecorView(), TextView.class, "♪ Song läuft") != null);
     }
+
+    @Test public void neueVersionMeldetSichGenauEinmal() {
+        Robolectric.buildActivity(MainActivity.class).setup();
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("ist installiert"));
+        org.robolectric.shadows.ShadowToast.reset();
+        Robolectric.buildActivity(MainActivity.class).setup();
+        assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount());
+    }
 }
