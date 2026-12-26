@@ -16,7 +16,8 @@ final class Screen {
         float scale = scale(now.smallestScreenWidthDp);
         if (scale == 1) return;
         Configuration c = new Configuration();
-        c.fontScale = 0; // 0 = nicht ändern, die eingestellte Schriftgröße gilt weiter
+        // Alles ist schon größer: Große Schrift nicht noch einmal obendrauf, nur bis zur eingestellten Größe
+        c.fontScale = Math.min(now.fontScale, Math.max(1, now.fontScale / scale));
         c.densityDpi = Math.round(now.densityDpi * scale);
         a.applyOverrideConfiguration(c);
     }

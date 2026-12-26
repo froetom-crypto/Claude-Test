@@ -1108,4 +1108,26 @@ public class MainActivityTest {
             assertEquals(Math.min(640, size[0] - 40), title.getMeasuredWidth());
         }
     }
+
+    @Test @Config(sdk = 34, qualifiers = "w1280dp-h800dp-land-mdpi") public void zeitreiheBleibtLesbar() {
+        RuntimeEnvironment.setFontScale(1.5f);
+        Context c = Robolectric.buildActivity(MainActivity.class).setup().get();
+        float d = c.getResources().getDisplayMetrics().density;
+        for (int cards : new int[] {1, 5, 10}) {
+            Timeline line = new Timeline(c);
+            for (int i = 0; i < cards; i++) {
+                TextView t = new TextView(c);
+                t.setText("2008");
+                line.add(t, false);
+            }
+            int width = Math.round(700 * d);
+            line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Math.round(95 * d), View.MeasureSpec.AT_MOST));
+            line.layout(0, 0, line.getMeasuredWidth(), line.getMeasuredHeight());
+            TextView first = find(line, TextView.class, "2008");
+            assertTrue(cards + " Karten: Kärtchen groß genug", first.getWidth() >= Timeline.SMALLEST_SEEN * d - 1);
+            assertEquals("Zahl in einer Zeile", 1, first.getLineCount());
+            assertTrue("Zahl passt hinein", first.getPaint().measureText("2008") <= first.getWidth());
+            if (cards < 10) assertTrue("alles ohne Schieben zu sehen", ((View) first.getParent()).getWidth() <= width);
+        }
+    }
 }

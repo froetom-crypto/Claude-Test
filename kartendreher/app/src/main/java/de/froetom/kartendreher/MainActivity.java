@@ -25,6 +25,7 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
@@ -122,6 +123,9 @@ public class MainActivity extends ComponentActivity {
     private TextView curtainText;
     private SongCard songCard;
     private GameLayout game;
+    private LinearLayout news, music;
+    private ViewGroup.LayoutParams below; // Platz des Pause-Knopfs unter der Sanduhr
+    private final ViewGroup.LayoutParams beside = new LinearLayout.LayoutParams(-2, -2);
     HourGlass glass;
     private boolean resumed;
     private final Runnable comeBack = this::comeBack;
@@ -254,10 +258,27 @@ public class MainActivity extends ComponentActivity {
         return box;
     }
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        arrange(c);
+    }
+
+    /** Quer bleibt die Karte kleiner. Ist die Höhe knapp, rückt „Pause“ in der Partie neben die Sanduhr. */
+    private void arrange(android.content.res.Configuration c) {
+        boolean wide = GameLayout.wide(c.screenWidthDp, c.screenHeightDp);
+        songCard.limit(wide ? Math.max(dp(190), getResources().getDisplayMetrics().heightPixels * 48 / 100) : Integer.MAX_VALUE);
+        ViewGroup.LayoutParams p = partyMode && (wide || c.screenHeightDp < 700) ? beside : below;
+        if (playPause.getLayoutParams() == p) return;
+        ((ViewGroup) playPause.getParent()).removeView(playPause);
+        if (p == beside) news.addView(playPause, p);
+        else music.addView(playPause, 0, p);
+    }
+
     private View gameSide() {
         LinearLayout stage = column(), box = column();
         stage.setClipChildren(false); // das Siegel ragt über die Karte hinaus
-        game = new GameLayout(this, stage, box);
+        partyView = new PartyView(this, new PartyHost());
+        game = new GameLayout(this, stage, partyView.line, box);
         game.setBackground(new NeonBackground());
         game.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
         songCard = new SongCard(this);
@@ -266,7 +287,7 @@ public class MainActivity extends ComponentActivity {
         status.setPadding(0, dp(16), 0, dp(16));
         glass = new HourGlass(this, prefs().getInt("glass", HourGlass.CHOICES[0]));
         glass.setOnClickListener(v -> askGlass());
-        LinearLayout news = new LinearLayout(this);
+        news = new LinearLayout(this);
         news.setGravity(Gravity.CENTER_VERTICAL);
         news.addView(glass, new LinearLayout.LayoutParams(dp(96), dp(64)));
         news.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
@@ -318,9 +339,11 @@ public class MainActivity extends ComponentActivity {
         show(reveal, false);
         style(playPause, Color.TRANSPARENT, SongCard.CYAN, TEXT);
         style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
-        stage.addView(row(playPause, reveal));
-        partyView = new PartyView(this, new PartyHost());
+        music = row(playPause, reveal);
+        stage.addView(music);
+        below = playPause.getLayoutParams();
         partyView.setVisibility(View.GONE);
+        partyView.line.setVisibility(View.GONE);
         box.addView(partyView, new LinearLayout.LayoutParams(-1, -2));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
         View randomRow = row(random, edition);
@@ -346,6 +369,7 @@ public class MainActivity extends ComponentActivity {
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
         soloViews = new View[] {scan, randomRow, partyRow, bottom};
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
+        arrange(getResources().getConfiguration());
         return game;
     }
 
@@ -493,6 +517,8 @@ public class MainActivity extends ComponentActivity {
         status.setText("");
         for (View v : soloViews) v.setVisibility(View.GONE);
         partyView.setVisibility(View.VISIBLE);
+        partyView.line.setVisibility(View.VISIBLE);
+        arrange(getResources().getConfiguration());
         game.toTop();
         party.restartRound();
         JSONArray running = cards.get(party.card);
@@ -509,6 +535,8 @@ public class MainActivity extends ComponentActivity {
         partyMode = false;
         reset();
         partyView.setVisibility(View.GONE);
+        partyView.line.setVisibility(View.GONE);
+        arrange(getResources().getConfiguration());
         game.toTop();
         for (View v : soloViews) v.setVisibility(View.VISIBLE);
         labelParty();
@@ -722,7 +750,8 @@ public class MainActivity extends ComponentActivity {
         b.setStateListAnimator(null);
         int side = Math.round(18 * d);
         b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), shape, mask), 0, Math.round(5 * d), 0, Math.round(5 * d)));
-        b.setPadding(side, 0, side, 0);
+        int high = Math.round(9 * d); // Luft, falls der Text zwei Zeilen braucht
+        b.setPadding(side, high, side, high);
     }
 
     /** Knöpfe nur zeigen, wenn sie etwas bewirken. */

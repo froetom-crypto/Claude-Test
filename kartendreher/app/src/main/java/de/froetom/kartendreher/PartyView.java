@@ -41,8 +41,9 @@ final class PartyView extends LinearLayout {
     static final int HOLD = 700;
 
     private final Host host;
-    private final LinearLayout scores, line, actions;
-    private final HorizontalScrollView scoreScroll, lineScroll;
+    private final LinearLayout scores, actions;
+    private final HorizontalScrollView scoreScroll;
+    final Timeline line; // liegt außerhalb, über die ganze Breite (GameLayout)
     private final TextView prompt;
     private Party party;
     private Buzzer buzzer;
@@ -61,9 +62,7 @@ final class PartyView extends LinearLayout {
         prompt.setPadding(0, dp(8), 0, dp(8));
         prompt.setAccessibilityLiveRegion(ACCESSIBILITY_LIVE_REGION_POLITE);
         addView(prompt);
-        line = new LinearLayout(c);
-        line.setGravity(Gravity.CENTER_VERTICAL);
-        lineScroll = scroll(line);
+        line = new Timeline(c);
         actions = new LinearLayout(c);
         actions.setOrientation(VERTICAL);
         addView(actions);
@@ -94,18 +93,18 @@ final class PartyView extends LinearLayout {
             scores.addView(t);
             if (i == party.turn) active = t;
         }
-        line.removeAllViews();
+        line.clear();
         actions.removeAllViews();
         Party.Player now = party.current();
         boolean choosing = party.phase == Party.Phase.PLACE || party.phase == Party.Phase.VETO;
         View chosen = null;
         for (int i = 0; i <= now.years.size(); i++) {
             if (choosing) {
-                View s = slot(i);
-                line.addView(s);
+                TextView s = slot(i);
+                line.add(s, true);
                 if (i == party.slot) chosen = s;
             }
-            if (i < now.years.size()) line.addView(yearCard(now.years.get(i)));
+            if (i < now.years.size()) line.add(yearCard(now.years.get(i)), false);
         }
         switch (party.phase) {
             case TURN:
@@ -154,7 +153,7 @@ final class PartyView extends LinearLayout {
         View goal = active, spot = chosen;
         post(() -> {
             if (goal != null) scoreScroll.smoothScrollTo(Math.max(0, goal.getLeft() - dp(24)), 0);
-            if (spot != null) lineScroll.smoothScrollTo(Math.max(0, spot.getLeft() - lineScroll.getWidth() / 2 + spot.getWidth() / 2), 0);
+            if (spot != null) line.reveal(spot);
         });
     }
 
@@ -270,34 +269,23 @@ final class PartyView extends LinearLayout {
     }
 
     /** Stelle zwischen zwei Karten. */
-    private View slot(int i) {
+    private TextView slot(int i) {
         Integer by = party.vetoes.get(i);
         boolean mine = i == party.slot;
         Button b = button(mine ? "?" : by != null ? "●" : "+", mine ? SongCard.YELLOW : by != null ? SongCard.ORANGE : 0, mine ? SongCard.PINK : by != null ? SongCard.ORANGE : SongCard.CYAN, () -> party.place(i));
         b.setContentDescription(where(i) + (mine ? ", gewählt" : by != null ? ", Veto von " + party.players.get(by).name : ""));
         b.setEnabled(party.phase == Party.Phase.PLACE);
-        b.setPadding(0, 0, 0, 0);
-        b.setMinWidth(0);
-        b.setMinimumWidth(0);
-        b.setTextSize(24);
-        LayoutParams lp = new LayoutParams(dp(48), dp(72));
-        b.setLayoutParams(lp);
         return b;
     }
 
-    private View yearCard(int year) {
+    private TextView yearCard(int year) {
         TextView t = new TextView(getContext());
         t.setText(String.valueOf(year));
-        t.setTextSize(20);
         t.setTypeface(android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.NORMAL));
         t.setTextColor(SongCard.NIGHT);
-        t.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, SongCard.front(year));
         g.setCornerRadius(dp(12));
         t.setBackground(g);
-        LayoutParams lp = new LayoutParams(dp(68), dp(68));
-        lp.setMargins(dp(4), 0, dp(4), 0);
-        t.setLayoutParams(lp);
         return t;
     }
 

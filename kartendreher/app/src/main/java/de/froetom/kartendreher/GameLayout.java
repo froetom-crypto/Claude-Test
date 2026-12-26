@@ -6,16 +6,17 @@ import android.view.ViewGroup;
 import android.widget.ScrollView;
 
 /**
- * Karte und Bedienung: hochkant untereinander, quer nebeneinander. Entscheidend ist nur die Form der Fläche,
+ * Karte und Bedienung: hochkant untereinander, quer nebeneinander; dazu die Zeitreihe über die ganze Breite. Entscheidend ist nur die Form der Fläche,
  * so passt es auch auf Tablets, Faltgeräten und im geteilten Bildschirm. Was nicht hineinpasst, lässt sich schieben.
  */
 final class GameLayout extends ViewGroup {
-    private static final int PHONE_PADDING = 24, WIDE_PADDING = 12, WIDEST = 560, BAR = 8;
-    private final View stage;
+    private static final int PHONE_PADDING = 24, WIDE_PADDING = 12, WIDEST = 560, BAR = 8, GAP = 10;
+    private final View stage, line;
     private final ScrollView scroll;
 
-    GameLayout(Context c, View stage, View controls) {
+    GameLayout(Context c, View stage, View line, View controls) {
         super(c);
+        this.line = line;
         this.stage = stage;
         scroll = new ScrollView(c);
         scroll.setScrollbarFadingEnabled(false); // zeigt, dass es weitergeht
@@ -24,6 +25,7 @@ final class GameLayout extends ViewGroup {
         setClipChildren(false);
         scroll.addView(controls, new LayoutParams(-1, -2));
         addView(stage);
+        addView(line);
         addView(scroll);
     }
 
@@ -39,6 +41,10 @@ final class GameLayout extends ViewGroup {
         int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
         setMeasuredDimension(w, h);
         int pad = dp(wide(w, h) ? WIDE_PADDING : PHONE_PADDING), inW = Math.max(0, w - 2 * pad), inH = Math.max(0, h - 2 * pad);
+        if (line.getVisibility() != GONE) {
+            line.measure(MeasureSpec.makeMeasureSpec(inW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * (wide(w, h) ? 0.19f : 0.115f)), MeasureSpec.AT_MOST));
+            inH = Math.max(0, inH - line.getMeasuredHeight() - dp(GAP));
+        }
         if (wide(w, h)) {
             int right = Math.min(dp(WIDEST), (inW - pad) / 2);
             measure(scroll, right + dp(BAR), inH, MeasureSpec.AT_MOST);
@@ -56,14 +62,17 @@ final class GameLayout extends ViewGroup {
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int w = r - l, h = b - t, sw = stage.getMeasuredWidth(), sh = stage.getMeasuredHeight(), cw = scroll.getMeasuredWidth(), ch = scroll.getMeasuredHeight();
+        int lh = line.getVisibility() == GONE ? 0 : line.getMeasuredHeight(), strip = lh == 0 ? 0 : lh + dp(GAP);
         if (wide(w, h)) {
-            int pad = dp(WIDE_PADDING), y = (h - ch) / 2;
+            int pad = dp(WIDE_PADDING), y = pad + (sh - ch) / 2;
             stage.layout(pad, pad, pad + sw, pad + sh);
             scroll.layout(w - pad + dp(BAR) - cw, y, w - pad + dp(BAR), y + ch);
+            if (lh > 0) line.layout(pad, h - pad - lh, w - pad, h - pad); // unten, nah an den Händen
         } else {
             int pad = dp(PHONE_PADDING), x = (w - sw) / 2;
             stage.layout(x, pad, x + sw, pad + sh);
-            scroll.layout(x, pad + sh, x + cw, pad + sh + ch);
+            if (lh > 0) line.layout(pad, pad + sh + dp(GAP) / 2, w - pad, pad + sh + dp(GAP) / 2 + lh);
+            scroll.layout(x, pad + sh + strip, x + cw, pad + sh + strip + ch);
         }
     }
 

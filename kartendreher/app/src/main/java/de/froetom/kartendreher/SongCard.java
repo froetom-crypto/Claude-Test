@@ -47,6 +47,7 @@ final class SongCard extends FrameLayout {
     private final Path mark = new Path(), drawn = new Path();
     private final PathMeasure measure = new PathMeasure();
     private int verdict;
+    private int limit = Integer.MAX_VALUE;
     private long judged;
 
     SongCard(Context c) {
@@ -156,6 +157,12 @@ final class SongCard extends FrameLayout {
         if (!turn(open ? front : back, open) || !open) return;
         party = SystemClock.uptimeMillis();
         invalidate();
+    }
+
+    /** Größte Kantenlänge in Pixeln. */
+    void limit(int px) {
+        limit = px;
+        requestLayout();
     }
 
     int verdict() {
@@ -272,7 +279,7 @@ final class SongCard extends FrameLayout {
 
     @Override protected void onMeasure(int w, int h) {
         super.onMeasure(w, h);
-        int side = Math.min(getMeasuredWidth(), getMeasuredHeight()) * 94 / 100;
+        int side = Math.min(limit, Math.min(getMeasuredWidth(), getMeasuredHeight()) * 94 / 100);
         int exact = MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY);
         int pad = side / 14;
         front.setPadding(pad, pad, pad, pad);

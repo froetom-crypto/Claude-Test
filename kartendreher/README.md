@@ -55,7 +55,7 @@ Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pi
 
 ## Bildschirm drehen und Tablets
 
-Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; was nicht hineinpasst, lässt sich schieben. `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
+Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; was nicht hineinpasst, lässt sich schieben. `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. In der Partie liegt die Zeitreihe (`Timeline.java`) als eigener Streifen über der ganzen Breite; die Kärtchen richten sich nach dem Platz, nicht nach der eingestellten Schriftgröße. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
 
 ## Ideen-Pinnwand
 
