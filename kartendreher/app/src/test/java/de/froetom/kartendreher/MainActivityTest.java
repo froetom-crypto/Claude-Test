@@ -857,4 +857,30 @@ public class MainActivityTest {
         assertEquals(0, b.glass.seconds());
         assertFalse(b.glass.running());
     }
+
+    @Test public void coverZeigtNachDemAufloesenDasOriginal() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        View root = open("https://www.hitstergame.com/de/00235").getWindow().getDecorView(); // Knock On Wood, 1979
+        wait(2);
+        assertFalse("verrät vorher nichts", find(root, TextView.class, "Original: 1966").isShown());
+        find(root, TextView.class, "Auflösen").performClick();
+        TextView other = find(root, TextView.class, "Original: 1966");
+        assertTrue(other.isShown());
+        other.performClick();
+        assertTrue(find(root, TextView.class, "Eddie Floyd").isShown());
+        assertTrue(find(root, TextView.class, "1966").isShown());
+        find(root, TextView.class, "Zurück zur Karte").performClick();
+        assertTrue(find(root, TextView.class, "Amii Stewart").isShown());
+        other.performClick();
+        find(root, TextView.class, "Verdecken").performClick();
+        find(root, TextView.class, "Auflösen").performClick();
+        assertTrue("wieder zuerst die Karte", find(root, TextView.class, "Amii Stewart").isShown());
+
+        root = open("https://www.hitstergame.com/de/aaaa0039/00210").getWindow().getDecorView(); // kein Cover
+        wait(2);
+        find(root, TextView.class, "Auflösen").performClick();
+        assertEquals(null, find(root, TextView.class, "Original:"));
+    }
 }

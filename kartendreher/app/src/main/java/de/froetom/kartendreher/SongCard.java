@@ -10,9 +10,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import org.json.JSONArray;
 
 /** Die Spielkarte: Rückseite mit Neonringen, die zur Musik tanzen; beim Auflösen dreht sie sich um und zeigt das Jahr. */
 final class SongCard extends FrameLayout {
@@ -23,7 +26,11 @@ final class SongCard extends FrameLayout {
 
     private final Back back;
     private final LinearLayout front;
-    private final TextView artist, year, title;
+    private final TextView head, artist, year, title, known;
+    private final Button other;
+    private String[] card, original; // Interpret, Jahr, Titel, Überschrift, bekannt durch, Knopf zur anderen Seite
+    private String[] shown;
+    private int number;
     private final Paint confetti = new Paint(Paint.ANTI_ALIAS_FLAG);
     private long party;
 
@@ -37,9 +44,24 @@ final class SongCard extends FrameLayout {
         year = text("sans-serif-black", 40, 120);
         title = text("sans-serif-medium", 14, 30);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.ITALIC));
+        head = small();
+        known = small();
+        other = new Button(c);
+        other.setAllCaps(false);
+        other.setOnClickListener(v -> {
+            show(shown == original ? card : original);
+            turn(front, true);
+        });
+        MainActivity.style(other, NIGHT, NIGHT, Color.WHITE);
+        other.setTextSize(15);
+        other.setMinHeight(dp(48));
+        front.setGravity(Gravity.CENTER_HORIZONTAL);
+        front.addView(head);
         front.addView(artist, new LinearLayout.LayoutParams(-1, 0, 3));
         front.addView(year, new LinearLayout.LayoutParams(-1, 0, 4));
         front.addView(title, new LinearLayout.LayoutParams(-1, 0, 3));
+        front.addView(known);
+        front.addView(other, new LinearLayout.LayoutParams(-2, -2));
         front.setVisibility(GONE);
         addView(front);
     }
@@ -53,15 +75,52 @@ final class SongCard extends FrameLayout {
         return t;
     }
 
-    /** Neue Karte, verdeckt. */
-    void set(String artistName, String titleName, String yearText, int number) {
+    private TextView small() {
+        TextView t = new TextView(getContext());
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(NIGHT);
+        t.setTextSize(15);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        return t;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** Neue Karte, verdeckt. older: [Interpret, Titel, Jahr, Art, bekannt durch] des älteren Lieds oder null. */
+    void set(String artistName, String titleName, String yearText, int number, JSONArray older) {
         flip(false);
-        artist.setText(artistName);
-        title.setText(titleName);
-        year.setText(yearText);
-        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, front(number));
+        this.number = number;
+        original = null;
+        String there = "";
+        if (older != null) {
+            String kind = older.optString(3), fame = older.optString(4);
+            there = ("s".equals(kind) ? "Vorlage: " : "Original: ") + older.optString(2) + "  ›";
+            original = new String[] {older.optString(0), older.optString(2), older.optString(1),
+                    "s".equals(kind) ? "Darauf baut das Lied auf" : "r".equals(kind) ? "Die erste Fassung" : "Das Original",
+                    fame.isEmpty() ? "" : "Bekannt durch " + fame, "‹  Zurück zur Karte"};
+        }
+        card = new String[] {artistName, yearText, titleName, "", "", there};
+        show(card);
+    }
+
+    private void show(String[] side) {
+        shown = side;
+        artist.setText(side[0]);
+        year.setText(side[1]);
+        title.setText(side[2]);
+        label(head, side[3]);
+        label(known, side[4]);
+        label(other, side[5]);
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, front(side == card ? number : number + 1));
         g.setCornerRadius(radius());
         front.setBackground(g);
+    }
+
+    private static void label(TextView t, String s) {
+        t.setText(s);
+        t.setVisibility(s.isEmpty() ? GONE : VISIBLE);
     }
 
     static int[] front(int number) {
@@ -77,16 +136,19 @@ final class SongCard extends FrameLayout {
         front.setVisibility(open ? VISIBLE : GONE);
         back.setVisibility(open ? GONE : VISIBLE);
         party = 0;
-        View side = open ? front : back;
+        if (open) show(card); // immer zuerst die Karte, das Original erst auf Wunsch
+        if (!turn(open ? front : back, open) || !open) return;
+        party = System.currentTimeMillis();
+        invalidate();
+    }
+
+    private static boolean turn(View side, boolean open) {
         side.animate().cancel();
-        if (!ValueAnimator.areAnimatorsEnabled()) return;
-        side.setCameraDistance(8000 * getResources().getDisplayMetrics().density);
+        if (!ValueAnimator.areAnimatorsEnabled()) return false;
+        side.setCameraDistance(8000 * side.getResources().getDisplayMetrics().density);
         side.setRotationY(open ? -90 : 90);
         side.animate().rotationY(0).setDuration(450).setInterpolator(new OvershootInterpolator(1.4f));
-        if (open) {
-            party = System.currentTimeMillis();
-            invalidate();
-        }
+        return true;
     }
 
     void play(boolean on) {

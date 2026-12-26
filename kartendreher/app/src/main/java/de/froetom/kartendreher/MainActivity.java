@@ -69,6 +69,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.HashMap;
@@ -94,6 +95,7 @@ public class MainActivity extends ComponentActivity {
     private Button reveal;
     private final Map<String, JSONArray> cards = new HashMap<>(); // "de-aaaa0012/237"
     private final Map<String, JSONArray> songs = new HashMap<>(); // Karte → [Ausgabe, Nummer, iTunes-Nummer, Hörprobe]
+    private final Map<String, JSONArray> originals = new HashMap<>(); // Karte → [Interpret, Titel, Jahr, Art, bekannt durch], nur bei Covern und Remixen
     private final Map<String, JSONArray> links = new HashMap<>(); // Karte → [Ausgabe, Nummer, YouTube-Nummer, Deezer-Nummer]
     private final Map<Service, Integer> misses = new HashMap<>(); // so oft hat die App seit der Auswahl nichts gestartet
     private Service player; // diese App spielt gerade
@@ -154,6 +156,11 @@ public class MainActivity extends ComponentActivity {
             read("karten.json", cards);
             read("lieder.json", songs);
             read("links.json", links);
+            JSONObject older = new JSONObject(asset("originale.json"));
+            for (Iterator<String> i = older.keys(); i.hasNext(); ) {
+                String key = i.next();
+                originals.put(key, older.getJSONArray(key));
+            }
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -751,7 +758,7 @@ public class MainActivity extends ComponentActivity {
 
     private void play(JSONArray next) {
         card = next;
-        songCard.set(card.optString(2), card.optString(3), card.optString(4), card.optInt(1));
+        songCard.set(card.optString(2), card.optString(3), card.optString(4), card.optInt(1), originals.get(card.optString(0) + "/" + card.optInt(1)));
         show(reveal, true);
         status.setText("Song wird gesucht …");
         if (service == Service.CLIP) {
@@ -759,7 +766,7 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         if (service.isApp()) {
-            playExternal(card.optString(2), card.optString(3));
+            playExternal(card.optString(2).replaceFirst(" feat\\. .*", ""), card.optString(3)); // Gäste verwirren manche App-Suche
             return;
         }
         String url = String.valueOf(web.getUrl());
@@ -883,7 +890,7 @@ public class MainActivity extends ComponentActivity {
         for (Service s : Service.values()) if (!offered.contains(s)) offered.add(s); // was nicht geht, ans Ende
         String[] names = new String[offered.size() + 1];
         names[offered.size()] = "ⓘ Warum kein Spotify?";
-        for (int i = 0; i < offered.size(); i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? offered.get(i).isApp() ? " (ganze Songs)" : "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
+        for (int i = 0; i < offered.size(); i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? offered.get(i).isApp() ? offered.get(i) == Service.YTMUSIC ? " (ganze Songs, oft gratis)" : " (ganze Songs)" : "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
@@ -942,7 +949,7 @@ public class MainActivity extends ComponentActivity {
                 .setMessage("Spotify erlaubt in seinen Regeln für Entwickler nicht, mit seiner Schnittstelle Spiele zu bauen, "
                         + "auch keine Musikquiz. Daran halten wir uns.\n\n"
                         + "Ohne diese Schnittstelle startete die Spotify-App im Test kein Lied von selbst.\n\n"
-                        + "Nimm stattdessen die Hörprobe (ohne Abo) oder einen anderen Dienst aus der Liste.")
+                        + "Kostenlos geht es mit der Hörprobe, oder mit ganzen Songs über YouTube Music (App installieren und mit Google-Konto anmelden).")
                 .setPositiveButton("Verstanden", null)
                 .show();
     }
@@ -950,7 +957,8 @@ public class MainActivity extends ComponentActivity {
     private void askInstall(Service s) {
         new AlertDialog.Builder(this)
                 .setTitle(s.label)
-                .setMessage("Installiere die App und melde dich dort an. Für ganze Songs brauchst du meist ein Abo. "
+                .setMessage("Installiere die App und melde dich dort an. "
+                        + (s == Service.YTMUSIC ? "Auf vielen Handys geht das kostenlos, sonst spielt die Hörprobe. " : "Für ganze Songs brauchst du meist ein Abo. ")
                         + "Komm danach hierher zurück und wähle den Dienst noch einmal.")
                 .setPositiveButton("Zum Play Store", (d, w) -> {
                     Uri page = Uri.parse("https://play.google.com/store/apps/details?id=" + s.pkg);
@@ -1112,7 +1120,7 @@ public class MainActivity extends ComponentActivity {
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
         externalStarted = false;
         useClip(player.label + " spielt im Hintergrund nicht weiter. Dafür brauchst du "
-                + (player == Service.YTMUSIC ? "YouTube Music Premium." : "dort meist ein Abo."));
+                + (player == Service.YTMUSIC ? "auf diesem Handy YouTube Music Premium." : "dort meist ein Abo."));
     };
 
     private void failExternal(String reason) {

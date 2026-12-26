@@ -16,7 +16,9 @@ for f in sorted(files.values(), key=os.path.basename):
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'interpreten.json'), encoding='utf-8') as h:
     names = json.load(h)
 for r in rows:
-    r[2] = names.pop(f'{r[0]}/{r[1]}', r[2])
+    name = names.pop(f'{r[0]}/{r[1]}', r[2])
+    if isinstance(name, list): name, r[3] = name # auch der Titel war falsch
+    r[2] = name
 assert not names, names
 rows.sort(key=lambda r: (r[0], r[1]))
 assert len({(r[0], r[1]) for r in rows}) == len(rows)

@@ -26,12 +26,15 @@ Bauen (JDK 17+, Android-SDK 35, Gradle 8.9+): `gradle testDebugUnitTest assemble
 Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songseeker-hitster-playlists), MIT-Lizenz (`app/src/main/assets/karten-LIZENZ.txt`).
 Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`, die Links dazu mit `python3 links-holen.py <Ordner> <Zwischenspeicher.json>`. Links, deren YouTube-Titel nicht zur Karte passt, fallen dabei weg. Von Hand geprüfte Ausgaben liegen in `ausgaben/` und haben Vorrang (Wacken: Reihenfolge mit zwei fremden Playlists verglichen, Jahre von Neuauflagen auf das Original berichtigt).
 
+Vollständige Interpreten (Bands, Duette, Gäste) stehen in `interpreten.json`, abgeglichen mit Apple und Deezer; `karten-holen.py` trägt sie ein.
+Cover, Remixe und ihre Vorlagen stehen in `originale.txt`. Danach `python3 originale-holen.py` ausführen, auch nach jedem `karten-holen.py`. Die Liste ist von Hand erstellt und nicht vollständig.
+
 ### Neue deutsche Ausgaben
 
 Bei **jeder** neuen Version zuerst `python3 neue-ausgaben.py` laufen lassen. Es nennt deutsche Ausgaben, die in der Datenbank stehen und der App noch fehlen. Aufnehmen, wenn sie im Handel sind:
 
 1. CSV nach `ausgaben/` legen. Nummern mit einer zweiten Quelle vergleichen, Jahre prüfen (die Datenbank nennt oft das Jahr der Neuauflage; das macht die Auflösung falsch).
-2. `karten-holen.py`, `links-holen.py`, `lieder-suchen.cjs` ausführen. Karten ohne passendes Lied bleiben ohne Hörprobe und werden nie als Zufallskarte gezogen.
+2. `karten-holen.py`, `links-holen.py`, `lieder-suchen.cjs`, `originale-holen.py` ausführen (neue Cover vorher in `originale.txt` eintragen). Karten ohne passendes Lied bleiben ohne Hörprobe und werden nie als Zufallskarte gezogen.
 3. In `Deck.java` und `EDITIONS` (`web/index.html`) benennen, die Zahl der Ausgaben im Test anpassen.
 
 Gefunden, aber Jahre noch ungeprüft: Hip-Hop, Battle of the Generations, Original (Neuauflage), Flying Mic, Amazon.
