@@ -691,4 +691,21 @@ public class MainActivityTest {
         View allow = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
         assertTrue("erst die Erlaubnis", find(allow, TextView.class, "den Schalter für den Kartendreher") != null);
     }
+
+    @Test public void updateKommtNachDerErlaubnisWieder() {
+        Update.http = url -> version(999999);
+        org.robolectric.shadows.ShadowDialog.reset();
+        Robolectric.buildActivity(MainActivity.class).setup(new android.os.Bundle()); // Android hatte die App beendet
+        shadowOf(Looper.getMainLooper()).idle();
+        View dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertTrue(find(dialog, TextView.class, "ist da") != null);
+    }
+
+    @Test public void abgebrochenesUpdateBleibtNichtStumm() {
+        String text = Update.reason(android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_VERIFICATION_FAILURE");
+        assertTrue(text.contains("Play Protect") && text.contains("VERIFICATION_FAILURE"));
+        new Update.Result().onReceive(RuntimeEnvironment.getApplication(), new Intent()
+                .putExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED));
+        assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("abgebrochen"));
+    }
 }

@@ -170,8 +170,8 @@ public class MainActivity extends ComponentActivity {
         });
         fillServices();
         // Aus der Liste der letzten Apps kommt die zuletzt gescannte Karte noch einmal an: nicht wieder abspielen
-        if (state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
-        openCard(getIntent());
+        if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) openCard(getIntent());
+        // Auch nach dem Wiederherstellen: Android beendet die App, sobald man ihr das Installieren erlaubt
         Update.check(this, u -> {
             if (!isDestroyed() && !partyMode && card == null) u.offer(this); // nicht mitten ins Spiel platzen
         });
@@ -555,7 +555,7 @@ public class MainActivity extends ComponentActivity {
             throw new IllegalStateException(e);
         }
         new AlertDialog.Builder(this)
-                .setTitle("Anleitung")
+                .setTitle("Anleitung (Version " + Update.installed(this).versionName + ")")
                 .setItems(titles, (d, which) -> {
                     if (clip.playing()) { // das Video hat eigenen Ton
                         clip.toggle();

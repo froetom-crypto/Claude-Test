@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -42,6 +43,9 @@ final class Update {
     static Clip.Http http = Clip::download; // im Test ersetzt
     static Executor worker = Executors.newSingleThreadExecutor();
 
+    /** Zeigt ein Problem der laufenden Installation; null, wenn gerade keine läuft. */
+    private static Consumer<String> onProblem;
+
     final int code;
     final String name, notes, url;
 
@@ -67,17 +71,21 @@ final class Update {
         return best;
     }
 
+    static PackageInfo installed(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+        } catch (PackageManager.NameNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Still nachsehen; ohne Netz oder ohne neue Version passiert nichts. */
     static void check(Context c, Consumer<Update> found) {
         Handler main = new Handler(Looper.getMainLooper());
         Context app = c.getApplicationContext();
         worker.execute(() -> {
-            try {
-                Update u = newest(app.getPackageManager().getPackageInfo(app.getPackageName(), 0).versionCode);
-                if (u != null) main.post(() -> found.accept(u));
-            } catch (PackageManager.NameNotFoundException e) {
-                throw new IllegalStateException(e);
-            }
+            Update u = newest(installed(app).versionCode);
+            if (u != null) main.post(() -> found.accept(u));
         });
     }
 
@@ -127,14 +135,56 @@ final class Update {
                 install(app, percent -> main.post(() -> dialog.setMessage(percent + " %")), cancelled);
             } catch (IOException | RuntimeException e) {
                 Log.w("Kartendreher", "Update", e);
-                problem = "Das Update ließ sich nicht laden. Prüfe das Internet und versuche es später noch einmal.";
+                problem = "Die neue Version ließ sich nicht laden. Prüfe das Internet.\n\n(" + e.getMessage() + ")";
             }
             String text = problem;
             main.post(() -> {
                 if (!a.isDestroyed()) dialog.dismiss();
-                if (text != null && !cancelled.get()) Toast.makeText(app, text, Toast.LENGTH_LONG).show();
+                if (text != null && !cancelled.get()) explain(a, text);
             });
         });
+        onProblem = text -> explain(a, text);
+    }
+
+    /** Sagt, woran es lag, und bietet den Weg über den Browser an. */
+    private void explain(Activity a, String text) {
+        if (a.isDestroyed()) return;
+        new AlertDialog.Builder(a)
+                .setTitle("Noch nicht aktualisiert")
+                .setMessage(text)
+                .setPositiveButton("Im Browser laden", (d, w) -> {
+                    try {
+                        a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(a, "Kein Browser gefunden.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNeutralButton("Noch einmal", (d, w) -> start(a))
+                .setNegativeButton("Schließen", null)
+                .show();
+    }
+
+    /** Grund in einfachen Worten, dahinter Androids eigene Angabe für die Fehlersuche. */
+    static String reason(int status, String detail) {
+        String text;
+        switch (status) {
+            case PackageInstaller.STATUS_FAILURE_ABORTED:
+                text = "Die Installation wurde abgebrochen. Entweder wurde die letzte Frage nicht mit „Aktualisieren“ oder „Installieren“ bestätigt, oder Play Protect hat sie gestoppt.";
+                break;
+            case PackageInstaller.STATUS_FAILURE_BLOCKED:
+                text = "Dein Handy hat die Installation blockiert, zum Beispiel durch Play Protect oder die automatische Sperre von Samsung.";
+                break;
+            case PackageInstaller.STATUS_FAILURE_CONFLICT:
+            case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
+                text = "Die neue Version passt nicht zur installierten.";
+                break;
+            case PackageInstaller.STATUS_FAILURE_STORAGE:
+                text = "Auf dem Handy ist zu wenig Speicher frei.";
+                break;
+            default:
+                text = "Android konnte die neue Version nicht installieren.";
+        }
+        return text + "\n\n(Code " + status + (detail == null ? "" : ": " + detail) + ")";
     }
 
     private void install(Context app, Consumer<Integer> progress, AtomicBoolean cancelled) throws IOException {
@@ -178,11 +228,20 @@ final class Update {
             int status = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent ask = i.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (ask != null) c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } else if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                Log.w("Kartendreher", "Update: " + i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-                Toast.makeText(c, "Das Update ließ sich nicht installieren.", Toast.LENGTH_LONG).show();
+                try {
+                    if (ask != null) c.startActivity(ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException | SecurityException e) {
+                    report(c, reason(PackageInstaller.STATUS_FAILURE, e.getMessage()));
+                }
+            } else if (status != PackageInstaller.STATUS_SUCCESS) {
+                report(c, reason(status, i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)));
             }
+        }
+
+        private static void report(Context c, String text) {
+            Log.w("Kartendreher", "Update: " + text);
+            if (onProblem != null) onProblem.accept(text);
+            else Toast.makeText(c, text, Toast.LENGTH_LONG).show();
         }
     }
 }
