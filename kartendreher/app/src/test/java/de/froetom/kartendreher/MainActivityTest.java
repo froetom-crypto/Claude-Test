@@ -689,6 +689,6 @@ public class MainActivityTest {
         find(dialog, TextView.class, "Jetzt aktualisieren").performClick();
         shadowOf(Looper.getMainLooper()).idle();
         View allow = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
-        assertTrue("erst die Erlaubnis", find(allow, TextView.class, "Dieser Quelle vertrauen") != null);
+        assertTrue("erst die Erlaubnis", find(allow, TextView.class, "den Schalter für den Kartendreher") != null);
     }
 }

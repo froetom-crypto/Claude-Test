@@ -3,6 +3,7 @@ package de.froetom.kartendreher;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -97,10 +98,14 @@ final class Update {
         new AlertDialog.Builder(a)
                 .setTitle("Einmal erlauben")
                 .setMessage("Damit der Kartendreher sich selbst aktualisieren kann, schalte auf der nächsten Seite "
-                        + "„Dieser Quelle vertrauen“ ein. Geh dann zurück und tippe noch einmal auf „Jetzt aktualisieren“.")
+                        + "den Schalter für den Kartendreher ein. Geh dann zurück und tippe noch einmal auf „Jetzt aktualisieren“.")
                 .setPositiveButton("Weiter", (d, w) -> {
-                    a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
-                    offer(a); // wartet, wenn man zurückkommt
+                    try {
+                        a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
+                        offer(a); // wartet, wenn man zurückkommt
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(a, "Dein Handy erlaubt das leider nicht.", Toast.LENGTH_LONG).show();
+                    }
                 })
                 .setNegativeButton("Abbrechen", null)
                 .show();
