@@ -15,6 +15,9 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 
@@ -40,10 +43,70 @@ final class Clip {
     private MediaPlayer player;
     private boolean ready;
     private int run;
+    private final Map<Long, Slot> waiting = new HashMap<>();
+    private Map<Long, String> wanted = new LinkedHashMap<>();
+
+    /** Ein Lied, das lädt oder startbereit wartet. Nur im Arbeitsspeicher, es wird nichts auf dem Gerät gespeichert. */
+    private static final class Slot {
+        final MediaPlayer player = new MediaPlayer();
+        boolean prepared, broken;
+        Runnable onReady = () -> { }, onError = () -> { };
+
+        Slot(String url) {
+            player.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
+            player.setOnPreparedListener(x -> {
+                prepared = true;
+                onReady.run();
+            });
+            player.setOnErrorListener((x, what, extra) -> {
+                broken = true;
+                onError.run();
+                return true;
+            });
+            try {
+                player.setDataSource(url);
+                player.prepareAsync();
+            } catch (IOException e) {
+                broken = true;
+            }
+        }
+    }
+
+    /** Diese Lieder (Nummer → Adresse) der Reihe nach bereithalten, alle anderen loslassen. */
+    void preload(Map<Long, String> next) {
+        wanted = next;
+        waiting.entrySet().removeIf(e -> {
+            boolean drop = !next.containsKey(e.getKey()) || e.getValue().broken;
+            if (drop) e.getValue().player.release();
+            return drop;
+        });
+        pump();
+    }
+
+    /** Immer nur eins laden, damit das laufende Lied nicht stockt. */
+    private void pump() {
+        for (Map.Entry<Long, String> e : wanted.entrySet()) {
+            Slot s = waiting.get(e.getKey());
+            if (s == null) {
+                s = new Slot(e.getValue());
+                waiting.put(e.getKey(), s);
+                s.onReady = s.onError = this::pump;
+            }
+            if (!s.prepared && !s.broken) return;
+        }
+    }
+
+    boolean loaded(long trackId) {
+        Slot s = waiting.get(trackId);
+        return s != null && s.prepared && !s.broken;
+    }
 
     void play(long trackId, String url, Listener l) {
         stop();
-        start(url, l, () -> refresh(trackId, l));
+        wanted.remove(trackId);
+        Slot s = waiting.remove(trackId);
+        start(s == null ? new Slot(url) : s, l, () -> refresh(trackId, l));
     }
 
     /** Die gespeicherte Adresse geht nicht (mehr): die aktuelle zum selben Lied holen. */
@@ -69,38 +132,31 @@ final class Clip {
                     l.failed("Das Lied lädt gerade nicht.");
                 };
                 if (url == null) giveUp.run();
-                else start(url, l, giveUp);
+                else start(new Slot(url), l, giveUp);
             });
         });
     }
 
-    private void start(String url, Listener l, Runnable onError) {
-        MediaPlayer p = new MediaPlayer();
+    private void start(Slot s, Listener l, Runnable onError) {
+        MediaPlayer p = s.player;
         player = p;
-        p.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build());
         Runnable tooSlow = () -> {
             if (player == p && !ready) onError.run();
         };
-        p.setOnPreparedListener(x -> {
+        s.onReady = () -> {
             if (player != p) return;
             main.removeCallbacks(tooSlow);
             ready = true;
             p.start();
             l.started();
-        });
-        p.setOnErrorListener((x, what, extra) -> {
+        };
+        s.onError = () -> {
             main.removeCallbacks(tooSlow);
             if (player == p) onError.run();
-            return true;
-        });
-        try {
-            p.setDataSource(url);
-            p.prepareAsync();
-            main.postDelayed(tooSlow, PATIENCE);
-        } catch (IOException e) {
-            onError.run();
-        }
+        };
+        if (s.broken) onError.run();
+        else if (s.prepared) s.onReady.run(); // schon vorgeladen: sofort los
+        else main.postDelayed(tooSlow, PATIENCE);
     }
 
     boolean active() {

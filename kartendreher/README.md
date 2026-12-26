@@ -29,7 +29,7 @@ Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
 
 ## Zufallskarte
 
-Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles gemischt oder ein Spiel, dazu beliebige Erweiterungen; `Deck.java`), ohne Wiederholung, bis alle Karten dran waren.
+Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles gemischt oder ein Spiel, dazu beliebige Erweiterungen; `Deck.java`), ohne Wiederholung, bis alle Karten dran waren. Bei Hörproben stehen die nächsten vier Lieder startbereit im Arbeitsspeicher (`Clip.preload`); auf dem Gerät gespeichert wird nichts. Fremde Apps und Qobuz bieten kein Vorladen.
 
 ## Partie mit Punkten
 

@@ -56,6 +56,10 @@ import java.util.Map;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class MainActivityTest {
+    @org.junit.Before public void ohneVorladen() {
+        MainActivity.ahead = 0; // nur die Tests dazu laden vor
+    }
+
     private static <T extends View> T find(View v, Class<T> type, String text) {
         if (type.isInstance(v) && (text == null || ((TextView) v).getText().toString().contains(text))) return type.cast(v);
         if (v instanceof ViewGroup) {
@@ -382,16 +386,16 @@ public class MainActivityTest {
         deck.choose("de-aaaa0039", java.util.Collections.singleton("de-aaaa0042"));
         assertEquals("Rock + Christmas", new Deck(prefs).label());
         java.util.Set<String> drawn = new java.util.HashSet<>();
-        for (int i = 0; i < 308 + 153; i++) assertTrue(drawn.add(deck.draw(songs)));
+        for (int i = 0; i < 308 + 153; i++) assertTrue(drawn.add(deck.draw(songs, k -> false)));
         for (String k : drawn) assertTrue(k, k.startsWith("de-aaaa0039/") || k.startsWith("de-aaaa0042/"));
-        assertTrue(drawn.contains(deck.draw(songs))); // alle dran gewesen: von vorn
+        assertTrue(drawn.contains(deck.draw(songs, k -> false))); // alle dran gewesen: von vorn
         for (String game : Deck.GAMES.keySet()) {
             deck.choose(game, java.util.Collections.emptySet());
-            assertTrue(deck.draw(songs).startsWith(game + "/"));
+            assertTrue(deck.draw(songs, k -> false).startsWith(game + "/"));
         }
         deck.choose(Deck.ALL, java.util.Collections.emptySet());
         java.util.Set<String> editions = new java.util.HashSet<>();
-        for (int i = 0; i < 2000; i++) editions.add(deck.draw(songs).split("/")[0]);
+        for (int i = 0; i < 2000; i++) editions.add(deck.draw(songs, k -> false).split("/")[0]);
         assertEquals(11, editions.size());
     }
 
@@ -617,6 +621,43 @@ public class MainActivityTest {
         android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
         java.util.Set<String> all = new java.util.HashSet<>(), seen = new java.util.HashSet<>();
         for (int i = 0; i < 50; i++) all.add("de/" + i);
-        for (int i = 0; i < 50; i++) assertTrue("doppelt", seen.add(new Deck(prefs).draw(all)));
+        for (int i = 0; i < 50; i++) assertTrue("doppelt", seen.add(new Deck(prefs).draw(all, k -> false)));
+    }
+
+    @Test public void zufallsliederStehenBereitUndStartenSofort() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 1000)); // jedes Lied lädt eine Sekunde
+        java.util.List<org.robolectric.shadows.ShadowMediaPlayer> made = new java.util.ArrayList<>();
+        ShadowMediaPlayer.setCreateListener((p, shadow) -> made.add(shadow));
+        MainActivity.ahead = 4;
+        try {
+            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500));
+            assertEquals("eins nach dem anderen", 1, made.size());
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+            assertEquals(4, made.size());
+            for (int i = 1; i <= 3; i++) {
+                find(root, android.widget.Button.class, "Zufallskarte").performClick();
+                assertTrue("ohne Laden", find(root, TextView.class, "Song läuft") != null);
+                long playing = made.stream().filter(p -> p.getState() == ShadowMediaPlayer.State.STARTED).count();
+                assertEquals("nur ein Lied ist zu hören", 1, playing);
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
+                assertEquals("wieder vier in Reserve", 4 + i, made.size());
+            }
+        } finally {
+            ShadowMediaPlayer.setCreateListener(null);
+        }
+    }
+
+    @Test public void inFremdenAppsWirdNichtsVorgeladen() throws Exception {
+        java.util.List<Object> made = new java.util.ArrayList<>();
+        ShadowMediaPlayer.setCreateListener((p, shadow) -> made.add(shadow));
+        MainActivity.ahead = 4;
+        installDeezer(RuntimeEnvironment.getApplication(), true);
+        Robolectric.buildActivity(MainActivity.class).setup();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        ShadowMediaPlayer.setCreateListener(null);
+        assertTrue(made.isEmpty());
     }
 }

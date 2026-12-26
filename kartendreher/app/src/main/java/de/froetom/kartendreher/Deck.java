@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Zufallskarten: alles gemischt oder ein Spiel mit beliebigen Erweiterungen. Gezogene Karten kommen erst wieder, wenn alle dran waren. */
 final class Deck {
@@ -32,6 +33,7 @@ final class Deck {
     private final SharedPreferences prefs;
     private final Random random = new Random();
     private final Set<String> drawn; // auch nach einem Neustart kommt erst einmal nichts doppelt
+    private final List<String> queue = new ArrayList<>();
     String game;
     Set<String> extras;
 
@@ -45,6 +47,7 @@ final class Deck {
     void choose(String game, Set<String> extras) {
         this.game = game;
         this.extras = new HashSet<>(extras);
+        queue.clear();
         prefs.edit().putString("game", game).putStringSet("extras", this.extras).apply();
     }
 
@@ -68,11 +71,45 @@ final class Deck {
         return edition.equals(game) || extras.contains(edition) || ALL.equals(game);
     }
 
-    /** Zieht aus den Karten, zu denen es ein Lied gibt. */
-    String draw(Set<String> withSong) {
+    /** Die nächsten Karten, schon ausgelost, damit ihre Lieder im Voraus laden können. */
+    List<String> upcoming(Set<String> withSong, int count) {
+        while (queue.size() < count) {
+            String key = pick(withSong);
+            if (key == null) break;
+            queue.add(key);
+        }
+        return new ArrayList<>(queue);
+    }
+
+    /** Zieht aus den Karten, zu denen es ein Lied gibt; am liebsten eine, deren Lied schon bereitsteht. */
+    String draw(Set<String> withSong, Predicate<String> loaded) {
+        upcoming(withSong, 1);
+        String key = queue.get(0);
+        for (String k : queue) {
+            if (!loaded.test(k)) continue;
+            key = k;
+            break;
+        }
+        queue.remove(key);
+        return used(key);
+    }
+
+    /** Karte, von der nur das Jahr gebraucht wird: nimmt der Warteschlange nichts weg. */
+    String drawSilent(Set<String> withSong) {
+        String key = pick(withSong);
+        return key == null ? draw(withSong, k -> false) : used(key);
+    }
+
+    private String used(String key) {
+        drawn.add(key);
+        prefs.edit().putStringSet("drawn", new HashSet<>(drawn)).apply();
+        return key;
+    }
+
+    private String pick(Set<String> withSong) {
         List<String> all = new ArrayList<>(), left = new ArrayList<>();
         for (String key : withSong) {
-            if (!contains(key)) continue;
+            if (!contains(key) || queue.contains(key)) continue;
             all.add(key);
             if (!drawn.contains(key)) left.add(key);
         }
@@ -80,9 +117,6 @@ final class Deck {
             all.forEach(drawn::remove);
             left = all;
         }
-        String key = left.get(random.nextInt(left.size()));
-        drawn.add(key);
-        prefs.edit().putStringSet("drawn", new HashSet<>(drawn)).apply();
-        return key;
+        return left.isEmpty() ? null : left.get(random.nextInt(left.size()));
     }
 }

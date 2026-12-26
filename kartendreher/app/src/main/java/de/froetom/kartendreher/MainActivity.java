@@ -108,6 +108,7 @@ public class MainActivity extends ComponentActivity {
     private boolean pageReady; // Webplayer geladen?
     private Spinner services;
     private Service service = Service.CLIP;
+    static int ahead = 4; // so viele Zufallslieder stehen bereit
     private final Clip clip = new Clip();
     private String fallback; // Grund, warum statt des gewählten Dienstes die Hörprobe läuft
     private long scannedAt;
@@ -189,6 +190,7 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onStart() {
         super.onStart();
         if (external == null) fillServices(); // inzwischen kann sich etwas geändert haben
+        preload();
         handler.post(poll);
     }
 
@@ -210,6 +212,7 @@ public class MainActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         cancelExternal();
         clip.stop();
+        clip.preload(new LinkedHashMap<>());
         web.destroy();
         super.onDestroy();
     }
@@ -326,7 +329,7 @@ public class MainActivity extends ComponentActivity {
             return true;
         }
 
-        @Override public int drawYear() { return cards.get(deck.draw(songs.keySet())).optInt(4); }
+        @Override public int drawYear() { return cards.get(deck.drawSilent(songs.keySet())).optInt(4); }
         @Override public boolean songBroken() { return songBroken; }
         @Override public void flipCard(boolean open) { showSolution(open); }
 
@@ -405,7 +408,7 @@ public class MainActivity extends ComponentActivity {
                 return;
             }
             List<Integer> years = new ArrayList<>();
-            for (int i = 0; i < chosen.size(); i++) years.add(cards.get(deck.draw(songs.keySet())).optInt(4));
+            for (int i = 0; i < chosen.size(); i++) years.add(cards.get(deck.drawSilent(songs.keySet())).optInt(4));
             party = Party.start(chosen, years);
             prefs().edit().putString("names", String.join("\n", chosen)).putString("party", party.save()).apply();
             dialog.dismiss();
@@ -516,6 +519,7 @@ public class MainActivity extends ComponentActivity {
             }
             deck.choose(game, chosen);
             describeEdition();
+            preload();
             dialog.dismiss();
             done.run();
         });
@@ -659,9 +663,20 @@ public class MainActivity extends ComponentActivity {
         scanner.launch(o);
     }
 
+    /** Die nächsten Zufallslieder schon laden, damit sie ohne Pause starten. Geht nur bei Hörproben. */
+    private void preload() {
+        Map<Long, String> next = new LinkedHashMap<>();
+        if (service == Service.CLIP) for (String key : deck.upcoming(songs.keySet(), ahead)) {
+            JSONArray song = songs.get(key);
+            next.put(song.optLong(2), song.optString(3));
+        }
+        clip.preload(next);
+    }
+
     private void drawCard() {
         reset();
-        play(cards.get(deck.draw(songs.keySet())));
+        play(cards.get(deck.draw(songs.keySet(), k -> clip.loaded(songs.get(k).optLong(2)))));
+        preload();
     }
 
     private void reset() {
@@ -845,6 +860,7 @@ public class MainActivity extends ComponentActivity {
         }
         stopMusic();
         service = s;
+        preload();
         prefs().edit().putString("service", s.name()).apply();
         card = null;
         fallback = null;
