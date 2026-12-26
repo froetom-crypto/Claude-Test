@@ -37,9 +37,6 @@ final class Deck {
     private final Set<String> drawn; // auch nach einem Neustart kommt erst einmal nichts doppelt
     private final List<Next> queue = new ArrayList<>();
     ToIntFunction<String> year = key -> 0;
-    /** So viele von drei Liedern kommen aus der eigenen Zeit. Nur solche wären zu leicht zu datieren. */
-    static final int OWN = 2, OF = 3;
-
     private static final class Next {
         final String key;
         final Generation generation;
@@ -120,9 +117,9 @@ final class Deck {
     }
 
     /** Karte, von der nur das Jahr gebraucht wird: nimmt der Warteschlange nichts weg. */
-    String drawSilent(Set<String> withSong) {
-        String key = pick(withSong, null);
-        return key == null ? draw(withSong, k -> false) : used(key);
+    String drawSilent(Set<String> withSong, Generation g) {
+        String key = pick(withSong, g);
+        return key == null ? draw(withSong, k -> false, g) : used(key);
     }
 
     private String used(String key) {
@@ -136,19 +133,13 @@ final class Deck {
         for (Next n : queue) waiting.add(n.key);
         List<String> all = new ArrayList<>(), left = new ArrayList<>();
         for (String key : withSong) {
-            if (!contains(key) || waiting.contains(key)) continue;
+            if (!contains(key) || waiting.contains(key) || g != null && !g.allows(year.applyAsInt(key))) continue;
             all.add(key);
             if (!drawn.contains(key)) left.add(key);
         }
         if (left.isEmpty()) {
             all.forEach(drawn::remove);
             left = all;
-        }
-        if (g != null) {
-            boolean own = random.nextInt(OF) < OWN;
-            List<String> fitting = new ArrayList<>();
-            for (String key : left) if (g.knows(year.applyAsInt(key)) == own) fitting.add(key);
-            if (!fitting.isEmpty()) left = fitting; // sonst lieber irgendein neues Lied als ein altes noch einmal
         }
         return left.isEmpty() ? null : left.get(random.nextInt(left.size()));
     }

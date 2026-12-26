@@ -1131,22 +1131,22 @@ public class MainActivityTest {
         }
     }
 
-    @Test public void generationBekommtZweiVonDreiLiedernAusIhrerZeit() {
+    @Test public void generationBegrenztDieLieder() {
         android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
         java.util.Set<String> all = new java.util.HashSet<>();
-        for (int y = 1950; y < 2025; y++) for (int i = 0; i < 20; i++) all.add("de/" + (y * 100 + i));
+        for (int y = 1950; y < 2025; y++) for (int i = 0; i < 4; i++) all.add("de/" + (y * 100 + i));
         for (Generation g : Generation.values()) {
             prefs.edit().clear().commit();
             Deck deck = new Deck(prefs);
             deck.year = k -> Integer.parseInt(k.substring(3)) / 100;
-            int own = 0;
-            java.util.Set<String> seen = new java.util.HashSet<>();
-            for (int i = 0; i < 150; i++) {
-                String key = deck.draw(all, k -> false, g);
-                assertTrue("doppelt", seen.add(key));
-                if (g.knows(deck.year.applyAsInt(key))) own++;
+            int oldest = 9999, newest = 0;
+            for (int i = 0; i < 300; i++) { // auch wenn die eigenen Lieder einmal durch sind
+                int y = deck.year.applyAsInt(i % 5 == 0 ? deck.drawSilent(all, g) : deck.draw(all, k -> false, g));
+                oldest = Math.min(oldest, y);
+                newest = Math.max(newest, y);
             }
-            assertTrue(g + ": " + own, own > 70 && own < 130);
+            assertEquals(g.name(), g == Generation.ALPHA ? 2010 : 1950, oldest);
+            assertEquals(g.name(), g == Generation.BOOMER ? 2010 : 2024, newest);
         }
     }
 

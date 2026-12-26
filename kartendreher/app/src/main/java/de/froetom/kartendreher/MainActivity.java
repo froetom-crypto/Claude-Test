@@ -388,7 +388,7 @@ public class MainActivity extends ComponentActivity {
             return true;
         }
 
-        @Override public int drawYear() { return cards.get(deck.drawSilent(songs.keySet())).optInt(4); }
+        @Override public int drawYear() { return cards.get(deck.drawSilent(songs.keySet(), party.current().generation)).optInt(4); }
         @Override public boolean songBroken() { return songBroken; }
         @Override public void flipCard(boolean open) {
             showSolution(open);
@@ -469,7 +469,7 @@ public class MainActivity extends ComponentActivity {
         TextView info = text(16);
         info.setGravity(Gravity.START);
         info.setPadding(0, dp(8), 0, dp(8));
-        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Wähle neben dem Namen die Generation. Zwei von drei Liedern kommen dann aus der passenden Zeit.");
+        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Wähle neben dem Namen die Generation. Kinder bekommen dann nur neuere Lieder, die Ältesten keine ganz neuen.");
         Button hits = button("♫ Lieder: " + deck.shortLabel(), null);
         hits.setOnClickListener(v -> askEdition(() -> hits.setText("♫ Lieder: " + deck.shortLabel())));
         style(hits, Color.TRANSPARENT, SongCard.LIME, TEXT);
@@ -503,7 +503,7 @@ public class MainActivity extends ComponentActivity {
                 return;
             }
             List<Integer> years = new ArrayList<>();
-            for (int i = 0; i < chosen.size(); i++) years.add(cards.get(deck.drawSilent(songs.keySet())).optInt(4));
+            for (int i = 0; i < chosen.size(); i++) years.add(cards.get(deck.drawSilent(songs.keySet(), Generation.of(generations.get(i)))).optInt(4));
             party = Party.start(chosen, years);
             for (int i = 0; i < chosen.size(); i++) party.players.get(i).generation = Generation.of(generations.get(i));
             prefs().edit().putString("names", String.join("\n", chosen)).putString("generations", String.join("\n", generations)).putString("party", party.save()).apply();
@@ -540,8 +540,8 @@ public class MainActivity extends ComponentActivity {
     private void askGeneration(String name, Generation now, java.util.function.Consumer<Generation> done) {
         Generation[] all = Generation.values();
         String[] items = new String[all.length + 1];
-        items[0] = "Egal, alles gemischt";
-        for (int i = 0; i < all.length; i++) items[i + 1] = all[i].label + " (" + all[i].born() + ")\nLieder " + all[i].music();
+        items[0] = "Keine Angabe\nAlle Lieder";
+        for (int i = 0; i < all.length; i++) items[i + 1] = all[i].label + " (" + all[i].born() + ")\n" + all[i].music();
         new AlertDialog.Builder(this)
                 .setTitle(name.isEmpty() ? "Welche Generation?" : name + ": Welche Generation?")
                 .setSingleChoiceItems(items, now == null ? 0 : now.ordinal() + 1, (d, i) -> {
