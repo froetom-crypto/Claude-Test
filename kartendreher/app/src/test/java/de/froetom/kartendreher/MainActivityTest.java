@@ -883,4 +883,88 @@ public class MainActivityTest {
         find(root, TextView.class, "Auflösen").performClick();
         assertEquals(null, find(root, TextView.class, "Original:"));
     }
+
+    @Test public void vetozeitLaesstSichAbbrechen() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        List<Integer> got = new ArrayList<>();
+        Buzzer b = new Buzzer(a, java.util.Arrays.asList("Ben", "Cem"), got::add);
+        b.show();
+        TextView skip = find(b.getWindow().getDecorView(), TextView.class, "Kein Veto");
+        skip.performClick();
+        assertTrue("nicht mit dem Tipp davor", b.isShowing());
+        wait(1);
+        skip.performClick();
+        assertFalse(b.isShowing());
+        wait(12);
+        assertEquals(java.util.Collections.singletonList(-1), got);
+    }
+
+    @Test public void siegerehrungKommtMitTreppchenUndImmerAnders() {
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben", "Cem", "Dana"), java.util.Arrays.asList(1950, 1990, 1970, 1971));
+        for (int i = 0; i < 8; i++) p.players.get(1).add(1991 + i);
+        p.players.get(2).add(2000);
+        p.players.get(3).add(2001);
+        p.turn = 1;
+        p.players.get(1).coins = 3;
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        View view = find(root, PartyView.class, null);
+        tap(view, "Karte kaufen"); // zehnte Karte
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        int last = -1;
+        for (int i = 0; i < 40; i++) {
+            Ceremony c = (Ceremony) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+            assertTrue(c.isShowing());
+            assertTrue("nie zweimal dieselbe", c.show != last);
+            seen.add(last = c.show);
+            View stage = ((ViewGroup) ((ViewGroup) c.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
+            String said = stage.getContentDescription().toString();
+            assertTrue(said, said.startsWith("Siegerehrung. Platz 1: Ben, 10 Karten. Platz 2: Cem, 2 Karten. Platz 2: Dana, 2 Karten. Platz 4: Anna, 1 Karte."));
+            tap(c.getWindow().getDecorView(), "Schließen");
+            assertFalse(c.isShowing());
+            tap(view, "noch einmal");
+        }
+        assertEquals(Ceremony.SHOWS, seen.size());
+        tap(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Neue Partie");
+        assertFalse(view.isShown());
+    }
+
+    @Test public void aufloesungZeigtRichtigFalschOderVeto() {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        for (int[] c : new int[][] {{1, 0, SongCard.RIGHT}, {0, 0, SongCard.WRONG}, {0, 1, SongCard.VETO}}) { // [gelegt, Veto?, Urteil]
+            Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1950, 1990));
+            p.song("de-aaaa0039/210", 1960);
+            p.place(c[0]);
+            p.confirm();
+            if (c[1] == 1) assertTrue(p.veto(1, 1));
+            RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+            tap(root, "Partie fortsetzen");
+            ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            wait(1);
+            SongCard card = find(root, SongCard.class, null);
+            assertEquals("vorher nichts verraten", SongCard.NONE, card.verdict());
+            find(root, TextView.class, "gedrückt halten").performClick();
+            assertEquals(c[2], card.verdict());
+            tap(root, "Weiter");
+            assertEquals(SongCard.NONE, card.verdict());
+        }
+    }
+
+    @Test public void ideenBleibenAngepinntUndLassenSichTeilen() {
+        for (String idea : new String[] {"Mehr Wacken", ""}) {
+            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+            tap(root, "Ideen");
+            View wall = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            find(wall, android.widget.EditText.class, "").setText(idea); // beim zweiten Mal leer: wird nicht angepinnt
+            tap(wall, "Anpinnen");
+            assertTrue(find(wall, TextView.class, "Mehr Wacken") != null);
+            tap(wall, "teilen");
+        }
+        Intent sent = shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity().getParcelableExtra(Intent.EXTRA_INTENT);
+        assertEquals("Ideen für den Kartendreher:\n• Mehr Wacken", sent.getStringExtra(Intent.EXTRA_TEXT));
+    }
 }

@@ -1,13 +1,19 @@
 package de.froetom.kartendreher;
 
+import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.ToneGenerator;
+import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
@@ -30,9 +36,18 @@ final class SongCard extends FrameLayout {
     private final Button other;
     private String[] card, original; // Interpret, Jahr, Titel, Überschrift, bekannt durch, Knopf zur anderen Seite
     private String[] shown;
+    private ObjectAnimator shake;
     private int number;
     private final Paint confetti = new Paint(Paint.ANTI_ALIAS_FLAG);
     private long party;
+    /** Urteil in der Partie: erst groß über der Karte, dann als Siegel in der Ecke. */
+    static final int NONE = 0, RIGHT = 1, WRONG = 2, VETO = 3;
+    private static final int FLIP = 450, STAMP = 300, HOLD = 1100, SHRINK = 350;
+    private final Paint stamp = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mark = new Path(), drawn = new Path();
+    private final PathMeasure measure = new PathMeasure();
+    private int verdict;
+    private long judged;
 
     SongCard(Context c) {
         super(c);
@@ -136,10 +151,106 @@ final class SongCard extends FrameLayout {
         front.setVisibility(open ? VISIBLE : GONE);
         back.setVisibility(open ? GONE : VISIBLE);
         party = 0;
+        judge(NONE, false);
         if (open) show(card); // immer zuerst die Karte, das Original erst auf Wunsch
         if (!turn(open ? front : back, open) || !open) return;
-        party = System.currentTimeMillis();
+        party = SystemClock.uptimeMillis();
         invalidate();
+    }
+
+    int verdict() {
+        return verdict;
+    }
+
+    /** Nach flip(true): richtig gelegt, falsch gelegt, oder falsch und jemand holt die Karte per Veto. */
+    void judge(int verdict, boolean show) {
+        this.verdict = verdict;
+        if (shake != null) shake.cancel();
+        front.setTranslationX(0);
+        show &= verdict != NONE;
+        boolean move = show && ValueAnimator.areAnimatorsEnabled();
+        judged = move ? SystemClock.uptimeMillis() + FLIP : 0;
+        if (verdict == WRONG) party = 0; // kein Konfetti
+        else if (move) party = judged;
+        if (show) {
+            Sound.play(verdict == RIGHT ? ToneGenerator.TONE_PROP_ACK : verdict == WRONG ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+        }
+        if (move && verdict != RIGHT) {
+            float d = dp(14);
+            shake = ObjectAnimator.ofFloat(front, View.TRANSLATION_X, 0, -d, d, -d, d, -d / 2, d / 2, 0);
+            shake.setStartDelay(FLIP);
+            shake.setDuration(500);
+            shake.start();
+        }
+        invalidate();
+    }
+
+    private void drawVerdict(Canvas c) {
+        long t = judged == 0 ? Long.MAX_VALUE : SystemClock.uptimeMillis() - judged;
+        if (t < 0) {
+            postInvalidateOnAnimation();
+            return;
+        }
+        float d = getResources().getDisplayMetrics().density, half = front.getWidth() / 2f;
+        float in = Math.min(1, t / (float) STAMP), out = t < HOLD ? 0 : Math.min(1, (t - HOLD) / (float) SHRINK);
+        out = out * out * (3 - 2 * out);
+        int color = verdict == RIGHT ? LIME : verdict == WRONG ? PINK : ORANGE;
+        float midX = getWidth() / 2f, midY = getHeight() / 2f;
+        c.save();
+        c.translate(front.getTranslationX(), 0);
+        // Rand in der Farbe des Urteils bleibt stehen
+        stamp.setStyle(Paint.Style.STROKE);
+        stamp.setColor(color);
+        stamp.setStrokeWidth(5 * d);
+        c.drawRoundRect(midX - half, midY - half, midX + half, midY + half, radius(), radius(), stamp);
+        stamp.setStyle(Paint.Style.FILL);
+        stamp.setColor(NIGHT);
+        stamp.setAlpha((int) (205 * in * (1 - out)));
+        c.drawRoundRect(midX - half, midY - half, midX + half, midY + half, radius(), radius(), stamp);
+
+        float big = half * 0.52f * (1.5f - 0.5f * in), r = big + (19 * d - big) * out;
+        float x = midX + (half - 13 * d) * out, y = midY - half * 0.12f * (1 - out) - (half - 13 * d) * out;
+        stamp.setColor(NIGHT);
+        c.drawCircle(x, y, r, stamp);
+        stamp.setStyle(Paint.Style.STROKE);
+        stamp.setStrokeCap(Paint.Cap.ROUND);
+        stamp.setStrokeJoin(Paint.Join.ROUND);
+        stamp.setColor(color);
+        stamp.setStrokeWidth(r * 0.12f);
+        c.drawCircle(x, y, r, stamp);
+        mark.rewind();
+        if (verdict == RIGHT) {
+            mark.moveTo(x - r * 0.45f, y + r * 0.05f);
+            mark.lineTo(x - r * 0.12f, y + r * 0.38f);
+            mark.lineTo(x + r * 0.48f, y - r * 0.32f);
+        } else {
+            mark.moveTo(x - r * 0.38f, y - r * 0.38f);
+            mark.lineTo(x + r * 0.38f, y + r * 0.38f);
+            mark.moveTo(x + r * 0.38f, y - r * 0.38f);
+            mark.lineTo(x - r * 0.38f, y + r * 0.38f);
+        }
+        stamp.setStrokeWidth(r * 0.2f);
+        // Haken oder Kreuz schreibt sich Strich für Strich
+        measure.setPath(mark, false);
+        int lines = verdict == RIGHT ? 1 : 2, i = 0;
+        float pen = Math.min(1, t / (STAMP * 1.6f)) * lines;
+        do {
+            drawn.rewind();
+            measure.getSegment(0, measure.getLength() * Math.max(0, Math.min(1, pen - i)), drawn, true);
+            c.drawPath(drawn, stamp);
+            i++;
+        } while (measure.nextContour());
+        if (out < 1) {
+            stamp.setStyle(Paint.Style.FILL);
+            stamp.setTextAlign(Paint.Align.CENTER);
+            stamp.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+            stamp.setTextSize(half * 0.24f);
+            stamp.setAlpha((int) (255 * in * (1 - out)));
+            c.drawText(verdict == RIGHT ? "Richtig!" : verdict == WRONG ? "Falsch!" : "Veto gewinnt!", midX, midY + half * 0.76f, stamp);
+        }
+        c.restore();
+        if (out < 1) postInvalidateOnAnimation();
     }
 
     private static boolean turn(View side, boolean open) {
@@ -177,8 +288,13 @@ final class SongCard extends FrameLayout {
 
     @Override protected void dispatchDraw(Canvas c) {
         super.dispatchDraw(c);
-        float t = (System.currentTimeMillis() - party) / (float) PARTY;
+        if (verdict != NONE && open()) drawVerdict(c);
+        float t = (SystemClock.uptimeMillis() - party) / (float) PARTY;
         if (party == 0 || t > 1) return;
+        if (t < 0) { // erst dreht sich die Karte
+            postInvalidateOnAnimation();
+            return;
+        }
         float d = getResources().getDisplayMetrics().density;
         for (int i = 0; i < 48; i++) {
             double way = i * 2.399963; // goldener Winkel: gleichmäßig verteilt

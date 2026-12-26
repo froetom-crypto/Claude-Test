@@ -7,7 +7,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,6 +16,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
@@ -36,6 +36,7 @@ final class Buzzer extends Dialog {
     private final List<Field> fields = new ArrayList<>();
     private final LinearLayout board;
     private final Clock clock;
+    private final Button skip;
     private final IntConsumer done;
     private final long opened = SystemClock.uptimeMillis();
     private boolean hit;
@@ -44,7 +45,7 @@ final class Buzzer extends Dialog {
     Buzzer(Context c, List<String> names, IntConsumer done) {
         super(c, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         this.done = done;
-        setCancelable(false); // eine flache Hand löst leicht die Zurück-Geste aus; nach zehn Sekunden ist ohnehin Schluss
+        setCancelable(false); // eine flache Hand löst leicht die Zurück-Geste aus; dafür gibt es den Knopf unten
         FrameLayout root = new FrameLayout(c);
         board = new LinearLayout(c);
         board.setOrientation(LinearLayout.VERTICAL);
@@ -59,10 +60,24 @@ final class Buzzer extends Dialog {
             board.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
             i += pair ? 2 : 1;
         }
-        root.addView(board, new FrameLayout.LayoutParams(-1, -1));
+        // Eigener Streifen unter den Feldern, damit beim Hauen niemand aus Versehen abbricht
+        int bar = Math.round(72 * c.getResources().getDisplayMetrics().density);
+        FrameLayout.LayoutParams above = new FrameLayout.LayoutParams(-1, -1);
+        above.bottomMargin = bar;
+        root.addView(board, above);
+        skip = new Button(c);
+        skip.setText("Kein Veto, weiter");
+        skip.setAllCaps(false);
+        MainActivity.style(skip, 0, SongCard.VIOLET, Color.WHITE);
+        skip.setOnClickListener(v -> {
+            if (!hit && SystemClock.uptimeMillis() - opened >= ARM) finish(-1);
+        });
+        root.addView(skip, new FrameLayout.LayoutParams(-1, bar, Gravity.BOTTOM));
         clock = new Clock(c);
         int size = Math.round(104 * c.getResources().getDisplayMetrics().density);
-        root.addView(clock, new FrameLayout.LayoutParams(size, size, n == 1 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER));
+        FrameLayout.LayoutParams middle = new FrameLayout.LayoutParams(size, size, n == 1 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.CENTER);
+        if (n > 1) middle.bottomMargin = bar;
+        root.addView(clock, middle);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
         setContentView(root);
         getWindow().setLayout(-1, -1);
@@ -97,20 +112,13 @@ final class Buzzer extends Dialog {
         handler.removeCallbacksAndMessages(null);
         Field f = fields.get(i);
         f.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        beep();
+        Sound.play(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
         clock.setVisibility(View.GONE);
+        skip.setVisibility(View.GONE);
         for (int r = 0; r < board.getChildCount(); r++) if (board.getChildAt(r) != f.getParent()) board.getChildAt(r).setVisibility(View.GONE);
         for (Field o : fields) if (o != f) o.setVisibility(View.GONE);
         f.win();
         handler.postDelayed(() -> finish(i), SHOW_WINNER);
-    }
-
-    private void beep() {
-        try {
-            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
-            t.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
-            handler.postDelayed(t::release, 600);
-        } catch (RuntimeException ignored) { } // ohne Ton geht es auch
     }
 
     private void finish(int i) {

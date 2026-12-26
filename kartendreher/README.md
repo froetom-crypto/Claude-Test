@@ -49,7 +49,13 @@ Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles
 
 ## Partie mit Punkten
 
-Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern.
+Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern. „Kein Veto, weiter“ beendet die Buzzer-Zeit sofort.
+
+Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pinkes Kreuz mit Wackeln oder orange, wenn ein Veto die Karte holt; danach bleibt es als Siegel in der Ecke. `Ceremony.java` ist die Siegerehrung: eine von vier Shows (Vorhang, Plattenrennen, Rampenlicht, Umschlag, nie zweimal dieselbe hintereinander), dann Treppchen, ein Sonderpreis aus dem Spielstand und eins von drei Finalen.
+
+## Ideen-Pinnwand
+
+`Ideas.java`: Zettel mit Idee und Name, nur auf dem Handy gespeichert. „Alle Ideen teilen“ schickt sie als Text mit einem „•“ je Zeile; so eingefügt trennt die Online-Pinnwand (Claude-Artefakt, privat) sie wieder in einzelne Zettel.
 
 ## Neue Versionen
 

@@ -324,7 +324,14 @@ public class MainActivity extends ComponentActivity {
         partyButton = button("", v -> openParty());
         style(partyButton, Color.TRANSPARENT, SongCard.PINK, TEXT);
         labelParty();
-        box.addView(partyButton, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout partyRow = new LinearLayout(this);
+        partyRow.addView(partyButton, new LinearLayout.LayoutParams(0, -2, 1));
+        Button ideas = button("Ideen", v -> Ideas.open(this, prefs()));
+        style(ideas, Color.TRANSPARENT, SongCard.ORANGE, TEXT);
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+        gap.setMarginStart(dp(8));
+        partyRow.addView(ideas, gap);
+        box.addView(partyRow, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         bottom.addView(services, new LinearLayout.LayoutParams(0, -2, 1));
@@ -332,7 +339,7 @@ public class MainActivity extends ComponentActivity {
         box.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
         setup = button("Titel verdecken erlauben", v -> askForCurtain());
-        soloViews = new View[] {scan, randomRow, partyButton, bottom};
+        soloViews = new View[] {scan, randomRow, partyRow, bottom};
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
@@ -353,12 +360,15 @@ public class MainActivity extends ComponentActivity {
 
         @Override public int drawYear() { return cards.get(deck.drawSilent(songs.keySet())).optInt(4); }
         @Override public boolean songBroken() { return songBroken; }
-        @Override public void flipCard(boolean open) { showSolution(open); }
+        @Override public void flipCard(boolean open) {
+            showSolution(open);
+            if (open) songCard.judge(verdict(), true);
+        }
 
         @Override public void changed() {
             if (party == null) return;
             if (party.phase != Party.Phase.PLACE) glass.stop();
-            if (party.phase == Party.Phase.TURN && card != null) { // nächste Person: Karte wieder verdecken
+            if ((party.phase == Party.Phase.TURN || party.phase == Party.Phase.OVER) && card != null) { // nächste Person oder Siegerehrung: Karte wieder verdecken
                 if (service != Service.CLIP && fallback == null) showSolution(false); // ganzer Song läuft weiter bis zum nächsten Lied
                 else {
                     reset();
@@ -376,6 +386,10 @@ public class MainActivity extends ComponentActivity {
             leaveParty();
             askPlayers();
         }
+    }
+
+    private int verdict() {
+        return party.winner == party.turn ? SongCard.RIGHT : party.winner >= 0 ? SongCard.VETO : SongCard.WRONG;
     }
 
     private void labelParty() {
@@ -464,6 +478,7 @@ public class MainActivity extends ComponentActivity {
             play(running);
             show(reveal, false);
             showSolution(party.phase == Party.Phase.RESULT);
+            if (party.phase == Party.Phase.RESULT) songCard.judge(verdict(), false);
         }
         partyView.show(party);
     }

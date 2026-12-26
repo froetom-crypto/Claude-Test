@@ -44,6 +44,7 @@ final class PartyView extends LinearLayout {
     private final TextView prompt;
     private Party party;
     private Buzzer buzzer;
+    private Ceremony ceremony;
 
     PartyView(Context c, Host host) {
         super(c);
@@ -138,6 +139,7 @@ final class PartyView extends LinearLayout {
             default:
                 prompt.setText("🏆 " + party.players.get(party.winner).name + " gewinnt mit " + party.players.get(party.winner).years.size() + " Karten!");
                 action("Neue Partie", SongCard.YELLOW, SongCard.PINK, host::newParty);
+                action("Siegerehrung noch einmal", 0, SongCard.CYAN, this::celebrate);
         }
         Button leave = button("Zum Start (Partie wird gespeichert)", 0, Color.TRANSPARENT, host::leave);
         if (party.phase != Party.Phase.VETO) actions.addView(leave, new LayoutParams(-1, -2)); // beim Veto nur, was man dann braucht
@@ -146,6 +148,11 @@ final class PartyView extends LinearLayout {
             if (goal != null) scoreScroll.smoothScrollTo(Math.max(0, goal.getLeft() - dp(24)), 0);
             if (spot != null) lineScroll.smoothScrollTo(Math.max(0, spot.getLeft() - lineScroll.getWidth() / 2 + spot.getWidth() / 2), 0);
         });
+    }
+
+    private void celebrate() {
+        ceremony = new Ceremony(getContext(), party, getContext().getSharedPreferences("app", Context.MODE_PRIVATE), host::newParty);
+        ceremony.show();
     }
 
     private String vetoNames() {
@@ -196,6 +203,7 @@ final class PartyView extends LinearLayout {
 
     @Override protected void onDetachedFromWindow() {
         if (buzzer != null) buzzer.dismiss();
+        if (ceremony != null) ceremony.dismiss();
         super.onDetachedFromWindow();
     }
 
@@ -315,9 +323,11 @@ final class PartyView extends LinearLayout {
         b.setAllCaps(false);
         MainActivity.style(b, fill, color, fill == 0 ? Color.WHITE : SongCard.NIGHT);
         b.setOnClickListener(v -> {
+            Party.Phase before = party.phase;
             r.run();
             host.changed();
             refresh();
+            if (before != Party.Phase.OVER && party.phase == Party.Phase.OVER) celebrate(); // auch nach einer gekauften zehnten Karte
         });
         return b;
     }

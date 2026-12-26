@@ -8,10 +8,8 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.media.AudioManager;
 import android.media.ToneGenerator;
 import android.os.SystemClock;
-import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
@@ -92,13 +90,7 @@ final class HourGlass extends View {
         if (getWindowVisibility() != VISIBLE) return;
         announceForAccessibility("Zeit ist um");
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-        try {
-            ToneGenerator gong = new ToneGenerator(AudioManager.STREAM_MUSIC, 70);
-            gong.startTone(ToneGenerator.TONE_PROP_BEEP2, 400);
-            postDelayed(gong::release, 600);
-        } catch (RuntimeException e) { // kein Tonkanal frei
-            Log.w("Kartendreher", "Sanduhr", e);
-        }
+        Sound.play(ToneGenerator.TONE_PROP_BEEP2, 400);
     }
 
     @Override protected void onDetachedFromWindow() {
