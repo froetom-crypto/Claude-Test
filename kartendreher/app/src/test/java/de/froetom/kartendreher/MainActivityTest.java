@@ -559,4 +559,16 @@ public class MainActivityTest {
         assertTrue(find(root, android.widget.Button.class, "Pause").isShown());
         assertTrue("nicht von selbst pausiert", shadowOf(a.getSystemService(AudioManager.class)).getDispatchedMediaKeyEvents().isEmpty());
     }
+
+    @Test public void spotifyWirdErklaertUndDerDienstBleibt() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        android.widget.Spinner services = find(a.getWindow().getDecorView(), android.widget.Spinner.class, null);
+        int last = services.getCount() - 1;
+        assertTrue(services.getItemAtPosition(last).toString().contains("Spotify"));
+        services.setSelection(last);
+        services.getOnItemSelectedListener().onItemSelected(services, null, last, 0);
+        View dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertTrue(find(dialog, TextView.class, "Musikquiz") != null);
+        assertEquals(0, services.getSelectedItemPosition());
+    }
 }

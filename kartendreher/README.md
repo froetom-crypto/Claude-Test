@@ -17,7 +17,7 @@ Hörprobe direkt auf der Seite; andere Dienste öffnen die Suche, dort sieht den
 
 ## Android-App (`app/`, experimentell)
 
-Hörproben sind im Android-11-Emulator mit echtem Netz getestet. Mit angemeldetem Qobuz-Konto und fremden Musik-Apps nicht; die Qobuz-Steuerung läuft nur gegen eine nachgebaute Seite (`node test/driver.cjs`). Die Apps von Qobuz und Spotify nehmen Androids Abspielbefehl an, starten aber nichts, und fehlen deshalb.
+Hörproben sind im Android-11-Emulator mit echtem Netz getestet. Mit angemeldetem Qobuz-Konto und fremden Musik-Apps nicht; die Qobuz-Steuerung läuft nur gegen eine nachgebaute Seite (`node test/driver.cjs`). Die Apps von Qobuz und Spotify nehmen Androids Abspielbefehl an, starten aber nichts, und fehlen deshalb. Spotifys Entwicklerregeln verbieten außerdem Spiele und Musikquiz über die Schnittstelle; das erklärt die App unter „Warum kein Spotify?“ am Ende der Dienste-Liste.
 Karten lassen sich auch mit der normalen Kamera öffnen, wenn in den App-Einstellungen unter „Standardmäßig öffnen“ die Adresse `www.hitstergame.com` erlaubt ist.
 Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enthält Klassennamen der Seite und den aktuellen Song, keine Zugangsdaten).
 

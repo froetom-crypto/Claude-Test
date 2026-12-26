@@ -264,7 +264,10 @@ public class MainActivity extends ComponentActivity {
         services.setContentDescription("Musikdienst");
         services.setPopupBackgroundResource(R.drawable.dialog);
         services.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) { choose(offered.get(pos)); }
+            @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
+                if (pos < offered.size()) choose(offered.get(pos));
+                else explainSpotify();
+            }
             @Override public void onNothingSelected(AdapterView<?> p) { }
         });
         playPause = button("Pause", v -> {
@@ -811,8 +814,9 @@ public class MainActivity extends ComponentActivity {
         } catch (IllegalArgumentException ignored) { }
         service = saved != null && offered.contains(saved) && saved.available(this) ? saved : Service.CLIP;
         for (Service s : Service.values()) if (!offered.contains(s)) offered.add(s); // was nicht geht, ans Ende
-        String[] names = new String[offered.size()];
-        for (int i = 0; i < names.length; i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? offered.get(i).isApp() ? " (ganze Songs)" : "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
+        String[] names = new String[offered.size() + 1];
+        names[offered.size()] = "ⓘ Warum kein Spotify?";
+        for (int i = 0; i < offered.size(); i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? offered.get(i).isApp() ? " (ganze Songs)" : "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
         ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
@@ -859,6 +863,18 @@ public class MainActivity extends ComponentActivity {
                 : service == Service.CLIP ? "Scanne eine Karte oder zieh eine Zufallskarte."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
+    }
+
+    private void explainSpotify() {
+        services.setSelection(offered.indexOf(service));
+        new AlertDialog.Builder(this)
+                .setTitle("Warum kein Spotify?")
+                .setMessage("Spotify erlaubt in seinen Regeln für Entwickler nicht, mit seiner Schnittstelle Spiele zu bauen, "
+                        + "auch keine Musikquiz. Daran halten wir uns.\n\n"
+                        + "Ohne diese Schnittstelle startete die Spotify-App im Test kein Lied von selbst.\n\n"
+                        + "Nimm stattdessen die Hörprobe (ohne Abo) oder einen anderen Dienst aus der Liste.")
+                .setPositiveButton("Verstanden", null)
+                .show();
     }
 
     private void askInstall(Service s) {
