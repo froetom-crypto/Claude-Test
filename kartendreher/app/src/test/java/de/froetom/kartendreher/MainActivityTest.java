@@ -814,4 +814,47 @@ public class MainActivityTest {
         assertTrue(fresh != null && fresh != old);
         assertFalse(a.isFinishing());
     }
+
+    private static void wait(int seconds) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(seconds));
+    }
+
+    @Test public void sanduhrLaeuftEinmalMitDemLiedUndHaeltBeimAufloesen() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        MainActivity a = open("https://www.hitstergame.com/de/aaaa0039/00210");
+        View root = a.getWindow().getDecorView();
+        wait(2);
+        assertTrue("läuft mit der Musik", a.glass.running());
+        find(root, TextView.class, "Pause").performClick();
+        wait(20);
+        assertTrue("Pause hält die Zeit nicht an", a.glass.running());
+        wait(12);
+        assertTrue(a.glass.over());
+        find(root, TextView.class, "Abspielen").performClick();
+        wait(2);
+        assertTrue("Wiederholen startet nicht neu", a.glass.over());
+        find(root, TextView.class, "Zufallskarte").performClick();
+        wait(2);
+        assertTrue("neues Lied, neue Zeit", a.glass.running());
+        find(root, TextView.class, "Auflösen").performClick();
+        assertFalse(a.glass.running() || a.glass.over());
+    }
+
+    @Test public void sanduhrLaesstSichAusschaltenUndMerktEsSich() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertEquals(30, a.glass.seconds());
+        a.glass.performClick();
+        android.widget.ListView list = ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getListView();
+        shadowOf(list).performItemClick(HourGlass.CHOICES.length - 1);
+        assertEquals(0, a.glass.seconds());
+        MainActivity b = open("https://www.hitstergame.com/de/aaaa0039/00210");
+        wait(2);
+        assertEquals(0, b.glass.seconds());
+        assertFalse(b.glass.running());
+    }
 }

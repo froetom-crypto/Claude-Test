@@ -119,6 +119,7 @@ public class MainActivity extends ComponentActivity {
     View curtain; // Vorhang über der fremden Musik-App
     private TextView curtainText;
     private SongCard songCard;
+    HourGlass glass;
     private boolean resumed;
     private final Runnable comeBack = this::comeBack;
     private Runnable external; // laufender Startversuch in einer fremden App
@@ -251,7 +252,13 @@ public class MainActivity extends ComponentActivity {
         box.addView(songCard, new LinearLayout.LayoutParams(-1, 0, 1));
         status = text(20);
         status.setPadding(0, dp(16), 0, dp(16));
-        box.addView(status);
+        glass = new HourGlass(this, prefs().getInt("glass", HourGlass.CHOICES[0]));
+        glass.setOnClickListener(v -> askGlass());
+        LinearLayout news = new LinearLayout(this);
+        news.setGravity(Gravity.CENTER_VERTICAL);
+        news.addView(glass, new LinearLayout.LayoutParams(dp(96), dp(64)));
+        news.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+        box.addView(news, new LinearLayout.LayoutParams(-1, -2));
         // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
         Button scan = button("Karte scannen", v -> {
             if (missingSteps() > 0) askForCurtain();
@@ -343,6 +350,7 @@ public class MainActivity extends ComponentActivity {
 
         @Override public void changed() {
             if (party == null) return;
+            if (party.phase != Party.Phase.PLACE) glass.stop();
             if (party.phase == Party.Phase.TURN && card != null) { // nächste Person: Karte wieder verdecken
                 if (service != Service.CLIP && fallback == null) showSolution(false); // ganzer Song läuft weiter bis zum nächsten Lied
                 else {
@@ -462,7 +470,32 @@ public class MainActivity extends ComponentActivity {
         status.setText("Scanne eine Karte oder zieh eine Zufallskarte.");
     }
 
+    private void askGlass() {
+        String[] names = new String[HourGlass.CHOICES.length];
+        int now = 0;
+        for (int i = 0; i < names.length; i++) {
+            names[i] = HourGlass.CHOICES[i] == 0 ? "Ohne Sanduhr" : HourGlass.CHOICES[i] + " Sekunden";
+            if (HourGlass.CHOICES[i] == glass.seconds()) now = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Zeit zum Raten")
+                .setSingleChoiceItems(names, now, (d, i) -> {
+                    glass.choose(HourGlass.CHOICES[i]);
+                    prefs().edit().putInt("glass", HourGlass.CHOICES[i]).apply();
+                    if (songCard.open() || partyMode && party.phase != Party.Phase.PLACE) glass.stop();
+                    d.dismiss();
+                })
+                .show();
+    }
+
+    /** Zeigt den Musikzustand auf der Karte; mit dem ersten Ton läuft die Sanduhr los. */
+    private void dance(boolean on) {
+        songCard.play(on);
+        if (on && !songCard.open()) glass.begin();
+    }
+
     private void showSolution(boolean show) {
+        if (show) glass.stop();
         songCard.flip(show);
         reveal.setText(show ? "Verdecken" : "Auflösen");
     }
@@ -661,6 +694,7 @@ public class MainActivity extends ComponentActivity {
 
     private void scan() {
         stopMusic();
+        glass.stop();
         ScanOptions o = new ScanOptions();
         o.setCaptureActivity(ScanActivity.class);
         o.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
@@ -695,6 +729,7 @@ public class MainActivity extends ComponentActivity {
         pending = null;
         stopMusic();
         showSolution(false);
+        glass.ready();
         show(reveal, false);
         show(playPause, false);
     }
@@ -803,7 +838,7 @@ public class MainActivity extends ComponentActivity {
         loginNeeded = s.optBoolean("login");
         if (card == null || fallback != null) return;
         playing = s.optBoolean("playing");
-        songCard.play(playing);
+        dance(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         String state = s.optString("state");
         show(playPause, "done".equals(state));
@@ -821,7 +856,7 @@ public class MainActivity extends ComponentActivity {
     private void showClip() {
         if (!clip.active()) return;
         playing = clip.playing();
-        songCard.play(playing);
+        dance(playing);
         show(playPause, true);
         playPause.setText(playing ? "Pause" : "Abspielen");
         boolean mute = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
@@ -867,6 +902,7 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         stopMusic();
+        glass.ready();
         service = s;
         misses.clear();
         preload();
@@ -1107,7 +1143,7 @@ public class MainActivity extends ComponentActivity {
     private void showExternalPlaying() {
         if (card == null || external != null) return;
         playing = audio.isMusicActive();
-        songCard.play(playing);
+        dance(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         show(playPause, true);
         if (playing) status.setText("♪ Song läuft");

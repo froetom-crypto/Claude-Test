@@ -40,6 +40,10 @@ Gefunden, aber Jahre noch ungeprüft: Hip-Hop, Battle of the Generations, Origin
 
 Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles gemischt oder ein Spiel, dazu beliebige Erweiterungen; `Deck.java`), ohne Wiederholung, bis alle Karten dran waren. Bei Hörproben stehen die nächsten vier Lieder startbereit im Arbeitsspeicher (`Clip.preload`); auf dem Gerät gespeichert wird nichts. Fremde Apps und Qobuz bieten kein Vorladen.
 
+## Sanduhr
+
+`HourGlass.java`: startet mit dem ersten Ton eines Lieds, einmal je Karte, und hält beim Auflösen. Am Ende gibt es Ton und Vibration, gesperrt wird nichts. Antippen ändert die Zeit (30, 60, 90 Sekunden oder aus). Das Originalspiel hat kein Zeitlimit; 30 Sekunden entsprechen einer Hörprobe.
+
 ## Partie mit Punkten
 
 Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern.
