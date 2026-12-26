@@ -796,4 +796,22 @@ public class MainActivityTest {
         assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, shadowOf(a).getNextStartedActivity().getAction());
         assertTrue("wartet beim Zurückkommen", find(topDialog(), TextView.class, "ist da") != null);
     }
+
+    /** Samsung schreibt den Titel des laufenden Lieds in die Statusleiste. */
+    @Test public void statusleisteVerraetDenTitelNicht() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        int full = android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN;
+        assertEquals(full, a.getWindow().getAttributes().flags & full);
+        android.app.AlertDialog d = new android.app.AlertDialog.Builder(a).setMessage("x").show();
+        assertEquals(full, d.getWindow().getAttributes().flags & full);
+    }
+
+    @Test public void beendeterBrowserReisstDieAppNichtMit() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        android.webkit.WebView old = find(a.getWindow().getDecorView(), android.webkit.WebView.class, null);
+        assertTrue(shadowOf(old).getWebViewClient().onRenderProcessGone(old, null));
+        android.webkit.WebView fresh = find(a.getWindow().getDecorView(), android.webkit.WebView.class, null);
+        assertTrue(fresh != null && fresh != old);
+        assertFalse(a.isFinishing());
+    }
 }

@@ -1175,6 +1175,18 @@ public class MainActivity extends ComponentActivity {
             }
         });
         w.setWebViewClient(new WebViewClient() {
+            /** Bei Speichermangel beendet Android den eingebauten Browser; ohne Ersatz stürzte die ganze App ab. */
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail detail) {
+                LinearLayout box = (LinearLayout) v.getParent();
+                if (box != null) box.removeView(v);
+                v.destroy();
+                if (v != web || isDestroyed()) return true;
+                webLoaded = pageReady = false;
+                web = webView();
+                if (box != null) box.addView(web, 0, new LinearLayout.LayoutParams(-1, 0, 1));
+                return true;
+            }
+
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String host = String.valueOf(r.getUrl().getHost());
                 if (r.isForMainFrame() && (host.equals("accounts.google.com") || host.endsWith("facebook.com"))) {

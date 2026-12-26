@@ -1,5 +1,7 @@
 <resources>
     <style name="App" parent="android:Theme.Material.NoActionBar">
+        <!-- Samsung zeigt laufende Lieder mit Titel in der Statusleiste: ausblenden, sonst ist die Lösung verraten -->
+        <item name="android:windowFullscreen">true</item>
         <item name="android:colorAccent">#FF4FA3</item>
         <item name="android:windowBackground">#12071F</item>
         <item name="android:statusBarColor">#12071F</item>
@@ -7,6 +9,7 @@
         <item name="android:alertDialogTheme">@style/Dialog</item>
     </style>
     <style name="Dialog" parent="android:Theme.Material.Dialog.Alert">
+        <item name="android:windowFullscreen">true</item>
         <item name="android:windowBackground">@drawable/dialog</item>
         <item name="android:colorAccent">#FF4FA3</item>
     </style>
