@@ -94,6 +94,9 @@ public class MainActivity extends ComponentActivity {
     private Button reveal;
     private final Map<String, JSONArray> cards = new HashMap<>(); // "de-aaaa0012/237"
     private final Map<String, JSONArray> songs = new HashMap<>(); // Karte → [Ausgabe, Nummer, iTunes-Nummer, Hörprobe]
+    private final Map<String, JSONArray> links = new HashMap<>(); // Karte → [Ausgabe, Nummer, YouTube-Nummer, Deezer-Nummer]
+    private final Map<Service, Integer> misses = new HashMap<>(); // so oft hat die App seit der Auswahl nichts gestartet
+    private Service player; // diese App spielt gerade
     private String driver;
     private Deck deck;
     private Button edition;
@@ -149,6 +152,7 @@ public class MainActivity extends ComponentActivity {
             driver = asset("match.js") + "\n" + asset("driver.js");
             read("karten.json", cards);
             read("lieder.json", songs);
+            read("links.json", links);
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -863,6 +867,7 @@ public class MainActivity extends ComponentActivity {
         }
         stopMusic();
         service = s;
+        misses.clear();
         preload();
         prefs().edit().putString("service", s.name()).apply();
         card = null;
@@ -959,23 +964,54 @@ public class MainActivity extends ComponentActivity {
             askForCurtain();
             return;
         }
+        List<Route> routes = routes(artist, title);
+        if (routes.isEmpty()) {
+            useClip("Für dieses Lied fehlt der Link zu YouTube Music.");
+            return;
+        }
         status.setText("Song wird gestartet …");
         showCurtain();
-        external = new Attempt(artist, title);
+        external = new Attempt(routes);
         handler.post(external);
     }
 
-    /** Startet den Song in der Musik-App mit Androids Befehl „Spiel dieses Lied“. */
+    /** Ein Weg, das Lied in einer Musik-App zu starten. */
+    private static final class Route {
+        final Service app;
+        final Intent intent;
+
+        Route(Service app, Intent intent) {
+            this.app = app;
+            this.intent = intent;
+        }
+    }
+
+    /** Der sicherste Weg zuerst: direkter Link, dann Androids Suchbefehl, zuletzt YouTube Music als Ersatz. */
+    private List<Route> routes(String artist, String title) {
+        JSONArray l = links.get(card.optString(0) + "/" + card.optInt(1));
+        String video = l == null ? "" : l.optString(2);
+        long track = l == null ? 0 : l.optLong(3);
+        List<Route> all = new ArrayList<>();
+        if (service == Service.DEEZER && track != 0) all.add(new Route(service, Service.deezer(track)));
+        if (service != Service.YTMUSIC) all.add(new Route(service, service.playIntent(artist, title)));
+        if (!video.isEmpty() && Service.YTMUSIC.available(this)) {
+            // Hat die gewählte App schon zweimal nichts gestartet, nicht bei jeder Karte wieder auf sie warten
+            if (misses.getOrDefault(service, 0) >= 2) all.clear();
+            all.add(new Route(Service.YTMUSIC, Service.youtube(video)));
+        }
+        return all;
+    }
+
+    /** Startet den Song in der Musik-App, bei Bedarf auf mehreren Wegen nacheinander. */
     private final class Attempt implements Runnable {
-        private final String artist;
-        private final String title;
+        private final List<Route> routes;
         private final long begin = SystemClock.uptimeMillis();
+        private int next;
         private long launched; // 0 = noch nicht geöffnet
         private int heard;
 
-        Attempt(String artist, String title) {
-            this.artist = artist;
-            this.title = title;
+        Attempt(List<Route> routes) {
+            this.routes = routes;
         }
 
         @Override public void run() {
@@ -987,21 +1023,30 @@ public class MainActivity extends ComponentActivity {
             if (launched == 0) {
                 // Erst wenn der alte Song verstummt ist, lässt sich der neue erkennen
                 if (audio.isMusicActive() && now - begin < 3000) return true;
-                launched = now;
-                externalStarted = true;
-                if (launch(service.playIntent(artist, title))) return true;
-                failExternal("Die App ließ sich nicht öffnen.");
-                return false;
+                return tryNext();
             }
             if (audio.isMusicActive()) {
                 if (++heard < 3) return true;
+                if (player == service) misses.remove(service);
+                else misses.merge(service, 1, Integer::sum);
                 endExternal("♪ Song läuft");
                 handler.postDelayed(checkBackground, 4000);
                 return false;
             }
             heard = 0;
-            if (now - launched < 10000) return true;
-            failExternal(service.label + " hat den Song nicht gestartet.");
+            // YouTube Music braucht beim ersten Öffnen etwas länger
+            return now - launched < (player == Service.YTMUSIC ? 15000 : 10000) || tryNext();
+        }
+
+        private boolean tryNext() {
+            while (next < routes.size()) {
+                Route r = routes.get(next++);
+                player = r.app;
+                launched = SystemClock.uptimeMillis();
+                externalStarted = true;
+                if (launch(r.intent)) return true;
+            }
+            failExternal(service.label + " hat den Song nicht gestartet. Öffne sie einmal selbst und prüfe, ob du angemeldet bist.");
             return false;
         }
     }
@@ -1029,7 +1074,8 @@ public class MainActivity extends ComponentActivity {
         if (!resumed || card == null || fallback != null || audio.isMusicActive()) return;
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
         externalStarted = false;
-        useClip(service.label + " spielt im Hintergrund nicht weiter. Dafür brauchst du dort meist ein Abo.");
+        useClip(player.label + " spielt im Hintergrund nicht weiter. Dafür brauchst du "
+                + (player == Service.YTMUSIC ? "YouTube Music Premium." : "dort meist ein Abo."));
     };
 
     private void failExternal(String reason) {

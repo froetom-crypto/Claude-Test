@@ -250,6 +250,11 @@ public class MainActivityTest {
         MainActivity a = c.get();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
         Intent i = shadowOf(a).getNextStartedActivity();
+        if (Intent.ACTION_VIEW.equals(i.getAction())) { // erst der direkte Link, dann der Suchbefehl
+            assertTrue(i.getDataString().matches("deezer://www.deezer.com/track/\\d+\\?autoplay=true"));
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11));
+            i = shadowOf(a).getNextStartedActivity();
+        }
         assertEquals("deezer.android.app", i.getPackage());
         assertEquals("The Clash Should I Stay or Should I Go", i.getStringExtra(SearchManager.QUERY));
         c.pause(); // Deezer liegt jetzt vorn
@@ -707,5 +712,61 @@ public class MainActivityTest {
         new Update.Result().onReceive(RuntimeEnvironment.getApplication(), new Intent()
                 .putExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, android.content.pm.PackageInstaller.STATUS_FAILURE_ABORTED));
         assertTrue(org.robolectric.shadows.ShadowToast.getTextOfLatestToast().contains("abgebrochen"));
+    }
+
+    private static void installYouTubeMusic() throws Exception {
+        ShadowPackageManager pm = shadowOf(RuntimeEnvironment.getApplication().getPackageManager());
+        ComponentName c = new ComponentName("com.google.android.apps.youtube.music", "yt.Main");
+        pm.addActivityIfNotPresent(c);
+        IntentFilter f = new IntentFilter(Intent.ACTION_VIEW);
+        f.addCategory(Intent.CATEGORY_DEFAULT);
+        f.addDataScheme("https");
+        f.addDataAuthority("music.youtube.com", null);
+        pm.addIntentFilterForActivity(c, f);
+        ShadowSettings.setCanDrawOverlays(true);
+    }
+
+    @Test public void youTubeMusicBekommtDenDirektenLink() throws Exception {
+        fakeClips();
+        installYouTubeMusic();
+        select("YTMUSIC");
+        MainActivity a = open("https://www.hitstergame.com/de/00276");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+        Intent i = shadowOf(a).getNextStartedActivity();
+        assertEquals("https://music.youtube.com/watch?v=Ixrje2rXLMA", i.getDataString());
+        assertEquals("com.google.android.apps.youtube.music", i.getPackage());
+        shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "♪ Song läuft") != null);
+    }
+
+    /** Karte de-aaaa0019/124 (One Way Or Another): Die Quelle verlinkt ein anderes Lied. */
+    @Test public void falscherLinkWirdNieGeoeffnet() throws Exception {
+        volume(5);
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 5));
+        installYouTubeMusic();
+        select("YTMUSIC");
+        MainActivity a = open("https://www.hitstergame.com/de/aaaa0019/00124");
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        assertEquals(null, a.curtain);
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "fehlt der Link") != null);
+    }
+
+    @Test public void bleibtDeezerStummUebernimmtYouTubeMusic() throws Exception {
+        fakeClips();
+        installDeezer(RuntimeEnvironment.getApplication(), true);
+        installYouTubeMusic();
+        MainActivity a = open("https://www.hitstergame.com/de/00276");
+        Intent last = null;
+        for (int n = 0; n < 80 && (last == null || !"com.google.android.apps.youtube.music".equals(last.getPackage())); n++) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
+            Intent i = shadowOf(a).getNextStartedActivity();
+            if (i != null) last = i;
+        }
+        assertEquals("com.google.android.apps.youtube.music", last.getPackage());
+        shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
+        assertTrue(find(a.getWindow().getDecorView(), TextView.class, "♪ Song läuft") != null);
     }
 }

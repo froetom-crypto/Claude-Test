@@ -3,6 +3,7 @@ package de.froetom.kartendreher;
 import android.app.SearchManager;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.provider.MediaStore;
 
 /** Musikdienste, bei denen ein Song von selbst startet. */
@@ -30,9 +31,24 @@ enum Service {
         return pkg != null;
     }
 
-    /** Geht ohne App, oder die App ist da und nimmt Androids Befehl „Spiel dieses Lied“ an. */
+    /** Geht ohne App, oder die App ist da und lässt sich ein Lied geben. */
     boolean available(Context c) {
-        return !isApp() || playIntent("", "").resolveActivity(c.getPackageManager()) != null;
+        if (!isApp()) return true;
+        Intent i = this == YTMUSIC ? youtube("") : playIntent("", "");
+        return i.resolveActivity(c.getPackageManager()) != null;
+    }
+
+    /** Direkter Link: spielt genau dieses Lied. Androids Suchbefehl öffnet in YouTube Music nur die Suche. */
+    static Intent youtube(String video) {
+        return link(YTMUSIC, "https://music.youtube.com/watch?v=" + video);
+    }
+
+    static Intent deezer(long track) {
+        return link(DEEZER, "deezer://www.deezer.com/track/" + track + "?autoplay=true");
+    }
+
+    private static Intent link(Service s, String url) {
+        return new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(s.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
     }
 
     boolean missing(Context c) {

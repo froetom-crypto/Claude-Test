@@ -6,7 +6,7 @@ Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spie
 
 - **Hörprobe** (voreingestellt): etwa 30 Sekunden aus Apples iTunes-Suche, ohne App und Konto. Startet von selbst, der Titel bleibt verdeckt. Springt auch ein, wenn ein anderer Dienst den Song nicht startet.
 - **Qobuz-Webplayer** (nur Android-App): ganze Songs mit Abo. `assets/driver.js` sucht den Song und startet ihn hinter der Spielfläche. Anmeldung nur mit E-Mail und Passwort, Google sperrt eingebaute Browser.
-- **Installierte Musik-Apps** (nur Android-App): über Androids `MEDIA_PLAY_FROM_SEARCH`, sofern die App den Befehl annimmt (`Service.java`). Fehlende Apps stehen mit „nicht installiert“ in der Liste und führen zum Play Store. Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
+- **Installierte Musik-Apps** (nur Android-App, `Service.java`): YouTube Music und Deezer bekommen den direkten Link zum Lied (`assets/links.json`), die anderen Androids `MEDIA_PLAY_FROM_SEARCH`. YouTube Music öffnet bei diesem Befehl nur die Suche. Startet eine App nichts, übernimmt YouTube Music (falls installiert), sonst die Hörprobe. Fehlende Apps stehen mit „nicht installiert“ in der Liste und führen zum Play Store. Bewusst ohne Bedienungshilfe: Damit blockiert Play Protect die Installation.
 
 Welches Lied zu welcher Karte gehört, steht fest in `assets/lieder.json`, erzeugt von `lieder-suchen.cjs` mit den Regeln aus `assets/match.js`. Beim Spielen wird nicht gesucht: Apples Suche lehnt Anfragen zufällig ab und verschweigt als „Explicit“ markierte Lieder.
 
@@ -24,7 +24,7 @@ Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enth�
 Bauen (JDK 17+, Android-SDK 35, Gradle 8.9+): `gradle testDebugUnitTest assembleDebug`
 
 Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songseeker-hitster-playlists), MIT-Lizenz (`app/src/main/assets/karten-LIZENZ.txt`).
-Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`. Neue Ausgaben zusätzlich in `EDITIONS` (`web/index.html`) benennen.
+Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`, die Links dazu mit `python3 links-holen.py <Ordner> <Zwischenspeicher.json>`. Links, deren YouTube-Titel nicht zur Karte passt, fallen dabei weg. Neue Ausgaben zusätzlich in `EDITIONS` (`web/index.html`) benennen.
 Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
 
 ## Zufallskarte
@@ -37,7 +37,7 @@ Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.
 
 ## Neue Versionen
 
-Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (alte löschen) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Der Schlüssel gehört nicht ins Projekt.
+Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (alte löschen) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
 
 ## Anleitung
 

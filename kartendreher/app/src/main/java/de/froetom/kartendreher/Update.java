@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.view.View;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -43,6 +45,7 @@ final class Update {
     static Clip.Http http = Clip::download; // im Test ersetzt
     static Executor worker = Executors.newSingleThreadExecutor();
 
+    private static final String UPDATING = "updating"; // wann zuletzt eine Installation begann
     /** Zeigt ein Problem der laufenden Installation; null, wenn gerade keine läuft. */
     private static Consumer<String> onProblem;
 
@@ -139,11 +142,22 @@ final class Update {
             }
             String text = problem;
             main.post(() -> {
-                if (!a.isDestroyed()) dialog.dismiss();
-                if (text != null && !cancelled.get()) explain(a, text);
+                if (a.isDestroyed()) return;
+                if (text == null && !cancelled.get()) {
+                    dialog.setTitle("Wird installiert …");
+                    dialog.setMessage("Der Kartendreher schließt sich gleich. Öffnet er sich nicht von selbst wieder, tippe auf sein Symbol.");
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
+                    return;
+                }
+                dialog.dismiss();
+                if (!cancelled.get()) explain(a, text);
             });
         });
-        onProblem = text -> explain(a, text);
+        onProblem = text -> {
+            if (a.isDestroyed()) return;
+            dialog.dismiss();
+            explain(a, text);
+        };
     }
 
     /** Sagt, woran es lag, und bietet den Weg über den Browser an. */
@@ -191,6 +205,8 @@ final class Update {
         PackageInstaller installer = app.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setAppPackageName(app.getPackageName());
+        // Ab Android 12 darf eine App sich selbst ohne weitere Nachfrage aktualisieren; Android fragt trotzdem, wenn es will
+        if (Build.VERSION.SDK_INT >= 31) params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
         int id = installer.createSession(params);
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
@@ -213,12 +229,24 @@ final class Update {
             }
             if (size > 0 && got != size) throw new IOException("unvollständig");
             int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0; // Android trägt das Ergebnis ein
+            app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong(UPDATING, System.currentTimeMillis()).commit();
             session.commit(PendingIntent.getBroadcast(app, 0, new Intent(app, Result.class),
                     PendingIntent.FLAG_UPDATE_CURRENT | mutable).getIntentSender());
             done = true;
         } finally {
             c.disconnect();
             if (!done) installer.abandonSession(id);
+        }
+    }
+
+    /** Nach dem Update wieder öffnen. Android lässt das nur zu, wenn „Über anderen Apps einblenden“ erlaubt ist. */
+    public static final class Replaced extends BroadcastReceiver {
+        @Override public void onReceive(Context c, Intent i) {
+            if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) return;
+            SharedPreferences p = c.getSharedPreferences("app", Context.MODE_PRIVATE);
+            long since = System.currentTimeMillis() - p.getLong(UPDATING, 0);
+            p.edit().remove(UPDATING).apply();
+            if (since < 120000) c.startActivity(new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         }
     }
 
