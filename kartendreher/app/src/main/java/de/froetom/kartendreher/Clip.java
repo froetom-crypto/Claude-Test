@@ -181,7 +181,7 @@ final class Clip {
         player = null;
     }
 
-    private static String download(String url) throws IOException {
+    static String download(String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(10000);

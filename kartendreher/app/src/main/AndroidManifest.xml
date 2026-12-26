@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Song in anderer Musik-App starten, sie dabei verdecken und zurückkehren -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Neue Versionen des Kartendrehers selbst installieren (Update.java) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <queries>
         <package android:name="com.apple.android.music" />
         <package android:name="com.google.android.apps.youtube.music" />
@@ -47,5 +49,6 @@
             android:name=".ScanActivity"
             android:screenOrientation="portrait"
             android:theme="@style/zxing_CaptureTheme" />
+        <receiver android:name=".Update$Result" android:exported="false" />
     </application>
 </manifest>

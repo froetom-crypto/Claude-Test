@@ -58,6 +58,8 @@ import java.util.Map;
 public class MainActivityTest {
     @org.junit.Before public void ohneVorladen() {
         MainActivity.ahead = 0; // nur die Tests dazu laden vor
+        Update.worker = Runnable::run;
+        Update.http = url -> { throw new IOException("offline"); };
     }
 
     private static <T extends View> T find(View v, Class<T> type, String text) {
@@ -659,5 +661,30 @@ public class MainActivityTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3));
         ShadowMediaPlayer.setCreateListener(null);
         assertTrue(made.isEmpty());
+    }
+
+    private static String release(String tag, String url) {
+        return "{\"tag_name\":\"" + tag + "\",\"name\":\"Kartendreher " + tag + "\",\"body\":\"Neues\",\"assets\":[{\"browser_download_url\":\"" + url + "\"}]}";
+    }
+
+    @Test public void updateNimmtDieNeuesteEigeneVersion() throws Exception {
+        String ok = "https://github.com/froetom-crypto/Claude-Test/releases/download/x/k.apk";
+        String json = "[" + release("anderes-99", ok) + "," + release("kartendreher-20", ok) + "," + release("kartendreher-22", ok)
+                + "," + release("kartendreher-30", "https://boese.test/k.apk") + "," + release("kartendreher-21", ok) + "]";
+        assertEquals(22, Update.newest(json, 19).code);
+        assertEquals(null, Update.newest(json, 22));
+        assertEquals(null, Update.newest("[]", 1));
+    }
+
+    @Test public void updateWirdBeimStartAngeboten() {
+        Update.http = url -> "[" + release("kartendreher-999999", "https://github.com/froetom-crypto/Claude-Test/releases/download/x/k.apk") + "]";
+        Robolectric.buildActivity(MainActivity.class).setup();
+        shadowOf(Looper.getMainLooper()).idle();
+        View dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertTrue(find(dialog, TextView.class, "ist da") != null);
+        find(dialog, TextView.class, "Jetzt aktualisieren").performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        View allow = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertTrue("erst die Erlaubnis", find(allow, TextView.class, "Dieser Quelle vertrauen") != null);
     }
 }

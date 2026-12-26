@@ -35,6 +35,10 @@ Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles
 
 Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern.
 
+## Neue Versionen
+
+Beim Start sieht die App in den GitHub-Veröffentlichungen dieses Projekts nach (`Update.java`) und bietet „Jetzt aktualisieren“ an. Eine Veröffentlichung braucht den Tag `kartendreher-<versionCode>`, einen Namen wie „Kartendreher 1.9“, einen kurzen Text (steht im Dialog) und die APK. Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Der Schlüssel gehört nicht ins Projekt.
+
 ## Anleitung
 
 Sechs Kapitel als PDF und Video in `anleitung/`. In der App stehen dieselben Kapitel hinter dem Knopf „Anleitung“ (`HelpActivity`, `assets/anleitung/`, `res/raw/kapitel*.mp4`). Installation: Android 14; Samsung-Menüs, Download und Spieltisch sind nachgezeichnet. Sprecherstimme: Supertonic 3 (Stimme 1).

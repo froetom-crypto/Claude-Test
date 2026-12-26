@@ -172,6 +172,9 @@ public class MainActivity extends ComponentActivity {
         // Aus der Liste der letzten Apps kommt die zuletzt gescannte Karte noch einmal an: nicht wieder abspielen
         if (state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         openCard(getIntent());
+        Update.check(this, u -> {
+            if (!isDestroyed() && !partyMode && card == null) u.offer(this); // nicht mitten ins Spiel platzen
+        });
     }
 
     @Override protected void onNewIntent(Intent intent) {
