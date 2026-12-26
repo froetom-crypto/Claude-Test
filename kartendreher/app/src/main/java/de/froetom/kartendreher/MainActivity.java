@@ -154,9 +154,18 @@ public class MainActivity extends ComponentActivity {
         }
     };
 
+    private boolean scaled;
+
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(base);
-        Screen.fit(this, base);
+        scaled = Screen.fit(this, base);
+    }
+
+    /** Auch Dialoge fragen hier nach. Android setzt die Größe zwischendurch zurück, deshalb bei jeder Abfrage. */
+    @Override public android.content.res.Resources getResources() {
+        android.content.res.Resources r = super.getResources();
+        if (scaled) Screen.measure(r);
+        return r;
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -267,7 +276,7 @@ public class MainActivity extends ComponentActivity {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        arrange(c);
+        arrange(getResources().getConfiguration());
     }
 
     /** Quer bleibt die Karte kleiner. Ist die Höhe knapp, rückt „Pause“ in der Partie neben die Sanduhr. */

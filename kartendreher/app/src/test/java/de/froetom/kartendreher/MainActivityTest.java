@@ -1289,4 +1289,14 @@ public class MainActivityTest {
         wait(1);
         assertEquals(Party.Phase.PLACE, Party.load(prefs.getString("party", "")).phase);
     }
+
+    @Test @Config(qualifiers = "sw800dp-w800dp-h1280dp-hdpi") public void dialogePassenAufsTablet() {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        android.util.DisplayMetrics m = a.getResources().getDisplayMetrics();
+        assertEquals(384, a.getResources().getConfiguration().densityDpi);
+        assertEquals(m.widthPixels, a.getResources().getConfiguration().screenWidthDp * m.density, m.density);
+        RuntimeEnvironment.setQualifiers("+land"); // Android überschreibt die Größe dabei
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(m.widthPixels, a.getResources().getConfiguration().screenWidthDp * m.density, m.density);
+    }
 }
