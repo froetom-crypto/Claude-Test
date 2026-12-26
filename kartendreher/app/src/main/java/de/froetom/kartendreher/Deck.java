@@ -20,6 +20,7 @@ final class Deck {
         GAMES.put("de", "Original");
         GAMES.put("de-aaaa0054", "Platinum Edition");
         GAMES.put("de-aaaa0039", "Rock");
+        GAMES.put("de-aaaa0080", "Wacken");
         GAMES.put("de-aaaa0040", "Celebration");
         GAMES.put("de-aaaa0007", "Schlagerparty");
         GAMES.put("de-aaaa0012", "Summer Party");

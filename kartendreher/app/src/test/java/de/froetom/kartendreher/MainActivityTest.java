@@ -403,7 +403,7 @@ public class MainActivityTest {
         deck.choose(Deck.ALL, java.util.Collections.emptySet());
         java.util.Set<String> editions = new java.util.HashSet<>();
         for (int i = 0; i < 2000; i++) editions.add(deck.draw(songs, k -> false).split("/")[0]);
-        assertEquals(11, editions.size());
+        assertEquals(12, editions.size());
     }
 
     @Test public void zufallsknopfSpieltVerdecktUndAuswahlWirdGemerkt() {
@@ -776,5 +776,24 @@ public class MainActivityTest {
         org.robolectric.shadows.ShadowToast.reset();
         Robolectric.buildActivity(MainActivity.class).setup();
         assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount());
+    }
+
+    private static View topDialog() {
+        shadowOf(Looper.getMainLooper()).idle();
+        return org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+    }
+
+    @Test public void samsungSperreWirdErklaertUndFuehrtZurEinstellung() {
+        org.robolectric.shadows.ShadowBuild.setManufacturer("samsung");
+        Update.http = url -> version(999999);
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("updating", 1).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertTrue(find(topDialog(), TextView.class, "kam das Update nicht an") != null);
+        find(topDialog(), TextView.class, "Woran liegt das?").performClick();
+        assertTrue(find(topDialog(), TextView.class, "Samsung blockiert") != null);
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(android.provider.Settings.ACTION_SECURITY_SETTINGS, shadowOf(a).getNextStartedActivity().getAction());
+        assertTrue("wartet beim Zurückkommen", find(topDialog(), TextView.class, "ist da") != null);
     }
 }

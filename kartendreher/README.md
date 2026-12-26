@@ -1,6 +1,6 @@
 # Kartendreher
 
-Hitster-Karten (elf deutsche Ausgaben, 3036 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
+Hitster-Karten (zwölf deutsche Ausgaben, 3356 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
 
 ## Dienste
 
@@ -24,8 +24,17 @@ Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enth�
 Bauen (JDK 17+, Android-SDK 35, Gradle 8.9+): `gradle testDebugUnitTest assembleDebug`
 
 Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songseeker-hitster-playlists), MIT-Lizenz (`app/src/main/assets/karten-LIZENZ.txt`).
-Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`, die Links dazu mit `python3 links-holen.py <Ordner> <Zwischenspeicher.json>`. Links, deren YouTube-Titel nicht zur Karte passt, fallen dabei weg. Neue Ausgaben zusätzlich in `EDITIONS` (`web/index.html`) benennen.
-Bekannt, aber ohne Kartenliste: Battle of the Generations, Urban & Hip-Hop.
+Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`, die Links dazu mit `python3 links-holen.py <Ordner> <Zwischenspeicher.json>`. Links, deren YouTube-Titel nicht zur Karte passt, fallen dabei weg. Von Hand geprüfte Ausgaben liegen in `ausgaben/` und haben Vorrang (Wacken: Reihenfolge mit zwei fremden Playlists verglichen, Jahre von Neuauflagen auf das Original berichtigt).
+
+### Neue deutsche Ausgaben
+
+Bei **jeder** neuen Version zuerst `python3 neue-ausgaben.py` laufen lassen. Es nennt deutsche Ausgaben, die in der Datenbank stehen und der App noch fehlen. Aufnehmen, wenn sie im Handel sind:
+
+1. CSV nach `ausgaben/` legen. Nummern mit einer zweiten Quelle vergleichen, Jahre prüfen (die Datenbank nennt oft das Jahr der Neuauflage; das macht die Auflösung falsch).
+2. `karten-holen.py`, `links-holen.py`, `lieder-suchen.cjs` ausführen. Karten ohne passendes Lied bleiben ohne Hörprobe und werden nie als Zufallskarte gezogen.
+3. In `Deck.java` und `EDITIONS` (`web/index.html`) benennen, die Zahl der Ausgaben im Test anpassen.
+
+Gefunden, aber Jahre noch ungeprüft: Hip-Hop, Battle of the Generations, Original (Neuauflage), Flying Mic, Amazon.
 
 ## Zufallskarte
 
@@ -37,7 +46,7 @@ Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.
 
 ## Neue Versionen
 
-Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (die vorige behalten, ältere löschen: GitHub liefert `version.json` einige Minuten verzögert) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
+Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: erst nach neuen deutschen Ausgaben sehen (`neue-ausgaben.py`, siehe oben), dann `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (die vorige behalten, ältere löschen: GitHub liefert `version.json` einige Minuten verzögert) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
 
 ## Anleitung
 

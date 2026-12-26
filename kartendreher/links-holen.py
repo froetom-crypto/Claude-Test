@@ -17,7 +17,7 @@ RIGHT = {'gdZLi9oWNZg', 'vCEvCXuglqo', 'NFyk4D7a0cY', 'CMX2lPum_pg', 'RMkIK0qZnj
          'HpLdd4QvOKc', 'Kuo_x9hD2y0', 'qdGvQweTghA', 'TeNjhglXm6w', 'S-4xzk26EcM', 'ighSddnnaPE', 'THt5u-i2d9k', 'o8VZX4sHn-4',
          'GWgisTPKCdk', 'jPxLahuIEx8', 'dfe8tCcHnKY', '_uQNkFmgyzI', '-DvVAsGdnBQ', 'Y1IgAEejvqM', 'HrxX9TBj2zY', 'Y-9Y4CCIWnM',
          'hNK-uT2vhqo', 'aQew8z8HYq8', 'mNEUkkoUoIA', '8poMI_fCp6s', 'hXI8RQYC36Q', 'P5wgMedHTGk', 'HLicBKsDg3M', '_hXxX7ymRJc',
-         'TK0Vdb1RUCk', '2AVddl3Y7o0', '0lPQZni7I18', 'BzGHhaMUqSQ', 'SVMyUUTfk80'}
+         'TK0Vdb1RUCk', '2AVddl3Y7o0', '0lPQZni7I18', 'BzGHhaMUqSQ', 'SVMyUUTfk80', '0wzbDx30JEo', 'ktbxYNGjqbY'}
 
 def words(s):
     s = unicodedata.normalize('NFKD', s.lower().replace('ß', 'ss')).encode('ascii', 'ignore').decode()
@@ -65,7 +65,8 @@ def deezer(row):
 if __name__ == '__main__':
     rows, cache_file = [], sys.argv[2]
     cache = json.load(open(cache_file)) if os.path.exists(cache_file) else {}
-    for f in sorted(glob.glob(os.path.join(sys.argv[1], 'hitster-de*.csv'))):
+    files = {os.path.basename(f): f for d in (sys.argv[1], os.path.join(HERE, 'ausgaben')) for f in glob.glob(os.path.join(d, 'hitster-de*.csv'))}
+    for f in sorted(files.values(), key=os.path.basename):
         with open(f, encoding='utf-8-sig') as h:
             rows += [dict(r, edition=os.path.basename(f)[8:-4]) for r in csv.DictReader(h)]
     song = lambda r: '|'.join((r['Artist'], r['Title']))

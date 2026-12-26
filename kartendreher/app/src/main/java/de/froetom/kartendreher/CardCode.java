@@ -23,6 +23,8 @@ final class CardCode {
         if (text == null) return null;
         Matcher m = URL.matcher(text.trim());
         if (!m.matches()) return null;
-        return new CardCode(m.group(1).toLowerCase(Locale.ROOT).replace('/', '-'), Integer.parseInt(m.group(2)));
+        String edition = m.group(1).toLowerCase(Locale.ROOT).replace('/', '-');
+        // Dieselbe Filmmusik-Erweiterung gibt es mit zwei Kennungen
+        return new CardCode("de-aaaa0027".equals(edition) ? "de-aaaa0026" : edition, Integer.parseInt(m.group(2)));
     }
 }

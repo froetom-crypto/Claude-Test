@@ -102,11 +102,40 @@ final class Update {
     }
 
     void offer(Activity a) {
-        new AlertDialog.Builder(a)
+        // Der Vermerk verschwindet nur, wenn die Installation wirklich ankam (Replaced)
+        boolean stuck = a.getSharedPreferences("app", Context.MODE_PRIVATE).contains(UPDATING);
+        AlertDialog.Builder b = new AlertDialog.Builder(a)
                 .setTitle(name + " ist da")
-                .setMessage(notes)
+                .setMessage(stuck ? notes + "\n\nBeim letzten Versuch kam das Update nicht an." : notes)
                 .setPositiveButton("Jetzt aktualisieren", (d, w) -> start(a))
-                .setNegativeButton("Später", null)
+                .setNegativeButton("Später", null);
+        if (stuck && samsung()) b.setNeutralButton("Woran liegt das?", (d, w) -> explainSamsung(a));
+        b.show();
+    }
+
+    private static boolean samsung() {
+        return "samsung".equalsIgnoreCase(Build.MANUFACTURER);
+    }
+
+    /** Die „Automatische Sperre“ stoppt jede Installation außerhalb der Stores. Abschalten kann sie nur, wem das Handy gehört. */
+    private void explainSamsung(Activity a) {
+        if (a.isDestroyed()) return;
+        new AlertDialog.Builder(a)
+                .setTitle("Samsung blockiert das Update")
+                .setMessage("Wahrscheinlich ist die „Automatische Sperre“ an. Sie stoppt alle Apps, die nicht aus einem Store kommen.\n\n"
+                        + "1. Tippe unten auf „Einstellungen“.\n"
+                        + "2. Öffne „Automatische Sperre“ und schalte sie aus. Du findest sie unter „Sicherheit und Datenschutz“.\n"
+                        + "3. Komm zurück und tippe auf „Jetzt aktualisieren“.\n"
+                        + "4. Schalte die Sperre danach wieder ein. Der Kartendreher läuft trotzdem weiter.")
+                .setPositiveButton("Einstellungen", (d, w) -> {
+                    offer(a); // wartet, wenn man zurückkommt
+                    try {
+                        a.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+                    } catch (ActivityNotFoundException e) {
+                        Toast.makeText(a, "Öffne bitte selbst die Einstellungen.", Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Schließen", null)
                 .show();
     }
 
@@ -115,10 +144,11 @@ final class Update {
             load(a);
             return;
         }
-        new AlertDialog.Builder(a)
+        AlertDialog.Builder b = new AlertDialog.Builder(a)
                 .setTitle("Einmal erlauben")
                 .setMessage("Damit der Kartendreher sich selbst aktualisieren kann, schalte auf der nächsten Seite "
-                        + "den Schalter für den Kartendreher ein. Geh dann zurück und tippe noch einmal auf „Jetzt aktualisieren“.")
+                        + "den Schalter für den Kartendreher ein. Geh dann zurück und tippe noch einmal auf „Jetzt aktualisieren“."
+                        + (samsung() ? "\n\nLässt sich der Schalter nicht antippen, ist Samsungs „Automatische Sperre“ an." : ""))
                 .setPositiveButton("Weiter", (d, w) -> {
                     try {
                         a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
@@ -127,8 +157,9 @@ final class Update {
                         Toast.makeText(a, "Dein Handy erlaubt das leider nicht.", Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNegativeButton("Abbrechen", null)
-                .show();
+                .setNegativeButton("Abbrechen", null);
+        if (samsung()) b.setNeutralButton("Hilfe zur Sperre", (d, w) -> explainSamsung(a));
+        b.show();
     }
 
     private void load(Activity a) {
@@ -156,6 +187,7 @@ final class Update {
                     dialog.setTitle("Wird installiert …");
                     dialog.setMessage("Der Kartendreher schließt sich gleich. Öffnet er sich nicht von selbst wieder, tippe auf sein Symbol.");
                     dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setVisibility(View.GONE);
+                    watch(a, dialog, main, 0);
                     return;
                 }
                 dialog.dismiss();
@@ -167,6 +199,23 @@ final class Update {
             dialog.dismiss();
             explain(a, text);
         };
+    }
+
+    /**
+     * Klappt die Installation, beendet Android diese App. Ist sie nach 25 Sekunden noch da, wurde etwas gestoppt,
+     * ohne dass Android es meldet. Solange eine Nachfrage davorliegt, läuft die Zeit nicht.
+     */
+    private void watch(Activity a, AlertDialog dialog, Handler main, int seconds) {
+        main.postDelayed(() -> {
+            if (a.isDestroyed() || !dialog.isShowing()) return;
+            if (seconds < 25) {
+                watch(a, dialog, main, dialog.getWindow().getDecorView().hasWindowFocus() ? seconds + 1 : seconds);
+                return;
+            }
+            dialog.dismiss();
+            if (samsung()) explainSamsung(a);
+            else explain(a, "Dein Handy hat die Installation nicht abgeschlossen und keinen Grund genannt. Vielleicht hat ein Schutzprogramm sie gestoppt.");
+        }, 1000);
     }
 
     /** Sagt, woran es lag, und bietet den Weg über den Browser an. */
@@ -183,7 +232,9 @@ final class Update {
                     }
                 })
                 .setNeutralButton("Noch einmal", (d, w) -> start(a))
-                .setNegativeButton("Schließen", null)
+                .setNegativeButton(samsung() ? "Samsung-Sperre?" : "Schließen", (d, w) -> {
+                    if (samsung()) explainSamsung(a);
+                })
                 .show();
     }
 

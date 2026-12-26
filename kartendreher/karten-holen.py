@@ -1,9 +1,11 @@
 """Erzeugt app/src/main/assets/karten.json aus songseeker-hitster-playlists.
 Aufruf: python3 karten-holen.py <Ordner mit den hitster-de*.csv>
+Dazu kommen die von Hand geprüften Ausgaben aus ausgaben/ (dort sind falsche Jahre berichtigt); sie haben Vorrang.
 Je Zeile: [Ausgabe, Nummer, Interpret, Titel, Jahr]"""
 import csv, glob, json, os, sys
 rows = []
-for f in sorted(glob.glob(os.path.join(sys.argv[1], 'hitster-de*.csv'))):
+files = {os.path.basename(f): f for d in (sys.argv[1], os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ausgaben')) for f in glob.glob(os.path.join(d, 'hitster-de*.csv'))}
+for f in sorted(files.values(), key=os.path.basename):
     edition = os.path.basename(f)[len('hitster-'):-len('.csv')]
     with open(f, encoding='utf-8-sig') as h:
         for x in csv.DictReader(h):
