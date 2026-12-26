@@ -33,7 +33,7 @@ final class PartyView extends LinearLayout {
         /** Woraus gezogen wird, z. B. „Rock +1“ */
         String hits();
         void chooseHits();
-        void chooseGeneration(Party.Player p);
+        void chooseFilter(Party.Player p);
         void leave();
         /** Fragt nach und löscht dann die laufende Partie. */
         void askDelete();
@@ -89,9 +89,9 @@ final class PartyView extends LinearLayout {
         View active = null;
         for (int i = 0; i < party.players.size(); i++) {
             Party.Player p = party.players.get(i);
-            TextView t = pill(p.name + (p.generation == null ? "" : " · " + p.generation.brief) + "\n" + p.years.size() + (p.years.size() == 1 ? " Karte  ●" : " Karten  ●") + p.coins, i == party.turn ? SongCard.YELLOW : 0x55FFFFFF, i == party.turn);
-            t.setContentDescription(p.name + (p.generation == null ? "" : ", " + p.generation.label) + ": " + p.years.size() + (p.years.size() == 1 ? " Karte, " : " Karten, ") + coins(p.coins) + (i == party.turn ? ", ist dran" : ""));
-            t.setOnClickListener(v -> host.chooseGeneration(p));
+            TextView t = pill(p.name + (p.filter == Filter.ALL ? "" : " · " + p.filter.brief()) + "\n" + p.years.size() + (p.years.size() == 1 ? " Karte  ●" : " Karten  ●") + p.coins, i == party.turn ? SongCard.YELLOW : 0x55FFFFFF, i == party.turn);
+            t.setContentDescription(p.name + (p.filter == Filter.ALL ? "" : ", " + p.filter.label) + ": " + p.years.size() + (p.years.size() == 1 ? " Karte, " : " Karten, ") + coins(p.coins) + (i == party.turn ? ", ist dran" : ""));
+            t.setOnClickListener(v -> host.chooseFilter(p));
             scores.addView(t);
             if (i == party.turn) active = t;
         }
@@ -115,8 +115,8 @@ final class PartyView extends LinearLayout {
                 if (party.canBuy()) action("Karte kaufen (3 Münzen)", 0, SongCard.CYAN, () -> party.buy(host.drawYear()));
                 LinearLayout filter = new LinearLayout(getContext());
                 filter.addView(button("♫ Lieder: " + host.hits(), 0, SongCard.LIME, host::chooseHits), new LayoutParams(0, -2, 1));
-                Button age = button(Generation.brief(now.generation), 0, SongCard.VIOLET, () -> host.chooseGeneration(now));
-                age.setContentDescription("Generation von " + now.name + " ändern");
+                Button age = button(now.filter.button(), 0, SongCard.VIOLET, () -> host.chooseFilter(now));
+                age.setContentDescription("Generation oder Filter von " + now.name + " ändern");
                 LayoutParams gap = new LayoutParams(-2, -2);
                 gap.setMarginStart(dp(8));
                 filter.addView(age, gap);

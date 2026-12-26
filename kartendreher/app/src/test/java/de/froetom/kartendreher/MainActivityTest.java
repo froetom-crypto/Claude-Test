@@ -1131,22 +1131,121 @@ public class MainActivityTest {
         }
     }
 
+    private static Party.Player person(Filter g) {
+        Party.Player p = new Party.Player("Anna");
+        p.filter = g;
+        return p;
+    }
+
+    private static String read(String asset) throws Exception {
+        java.util.Scanner s = new java.util.Scanner(RuntimeEnvironment.getApplication().getAssets().open(asset), "UTF-8").useDelimiter("\\A");
+        return s.next();
+    }
+
+    @Test public void eigenerFilterMitReglern() {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1990, 2000));
+        prefs.edit().putString("party", p.save()).commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        View party = find(root, PartyView.class, null);
+        tap(party, "Alter?");
+        shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(6);
+        wait(1);
+        android.app.AlertDialog own = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        View box = own.getWindow().getDecorView();
+        List<android.widget.SeekBar> bars = new ArrayList<>();
+        ViewGroup column = (ViewGroup) find(box, TextView.class, "Älteste Lieder: egal").getParent();
+        for (int i = 0; i < column.getChildCount(); i++) if (column.getChildAt(i) instanceof android.widget.SeekBar) bars.add((android.widget.SeekBar) column.getChildAt(i));
+        bars.get(1).setProgress(4); // bis 1970
+        bars.get(0).setProgress(6); // ab 1980 schiebt das Ende mit
+        bars.get(2).setProgress(3);
+        assertTrue(find(box, TextView.class, "ab 1980") != null);
+        assertTrue(find(box, TextView.class, "bis 1990") != null);
+        assertTrue(find(box, TextView.class, "möglichst 3 Jahre") != null);
+        assertTrue(find(box, TextView.class, "Lieder passen") != null);
+        own.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        Filter f = Party.load(prefs.getString("party", "")).players.get(0).filter;
+        assertEquals(Filter.own(1980, 1990, 3, false), f);
+        assertTrue(find(party, TextView.class, "Anna · 1980–1990") != null);
+        tap(party, "Lied abspielen");
+        wait(1);
+        int year = Party.load(prefs.getString("party", "")).year;
+        assertTrue("" + year, year >= 1980 && year <= 1990);
+    }
+
+    @Test public void filterOhneTrefferSpieltTrotzdem() {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        Deck deck = new Deck(prefs);
+        deck.year = k -> 1990;
+        java.util.Set<String> all = new java.util.HashSet<>(java.util.Arrays.asList("de/1", "de/2"));
+        Party.Player p = person(Filter.own(2000, 2010, 5, false));
+        p.years.add(1990);
+        for (int i = 0; i < 6; i++) assertTrue(all.contains(deck.draw(all, k -> false, p)));
+        assertEquals(Filter.ALL, Filter.of("quatsch"));
+        assertEquals(p.filter, Filter.of(p.filter.toString()));
+    }
+
+    @Test public void kinderBekommenBekannteLiederMitAbstand() throws Exception {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        Map<String, Integer> years = new HashMap<>();
+        Map<String, String> titles = new HashMap<>();
+        org.json.JSONArray cards = new org.json.JSONArray(read("karten.json")), songs = new org.json.JSONArray(read("lieder.json"));
+        java.util.Set<String> withSong = new java.util.HashSet<>();
+        for (int i = 0; i < cards.length(); i++) {
+            org.json.JSONArray c = cards.getJSONArray(i);
+            years.put(c.getString(0) + "/" + c.getInt(1), c.getInt(4));
+            titles.put(c.getString(0) + "/" + c.getInt(1), c.getString(2) + ": " + c.getString(3) + " (" + c.getInt(4) + ")");
+        }
+        for (int i = 0; i < songs.length(); i++) withSong.add(songs.getJSONArray(i).getString(0) + "/" + songs.getJSONArray(i).getInt(1));
+        org.json.JSONObject kids = new org.json.JSONObject(read("kinder.json"));
+        java.util.Set<String> easy = new java.util.HashSet<>();
+        for (java.util.Iterator<String> i = kids.keys(); i.hasNext(); ) {
+            String key = i.next();
+            assertEquals("Liste passt zur Karte", titles.get(key), kids.getString(key));
+            assertTrue(key + " hat eine Hörprobe", withSong.contains(key));
+            easy.add(key);
+        }
+        for (int round = 0; round < 40; round++) {
+            Deck deck = new Deck(prefs); // gemerkte Lieder bleiben über Partien hinweg
+            deck.easy = easy;
+            deck.year = years::get;
+            Party.Player kid = person(Filter.ALPHA);
+            kid.add(years.get(deck.drawSilent(withSong, kid)));
+            while (kid.years.size() < Party.GOAL) {
+                deck.upcoming(withSong, java.util.Arrays.asList(kid, null, kid, null));
+                String key = deck.draw(withSong, k -> false, kid);
+                assertTrue(easy.contains(key));
+                int year = years.get(key), gap = 99;
+                for (int y : kid.years) gap = Math.min(gap, Math.abs(y - year));
+                int least = kid.years.size() < 4 ? 6 : kid.years.size() < 6 ? 3 : 1;
+                assertTrue(kid.years + " + " + year, gap >= least);
+                kid.add(year);
+            }
+        }
+    }
+
     @Test public void generationBegrenztDieLieder() {
         android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
         java.util.Set<String> all = new java.util.HashSet<>();
         for (int y = 1950; y < 2025; y++) for (int i = 0; i < 4; i++) all.add("de/" + (y * 100 + i));
-        for (Generation g : Generation.values()) {
+        for (Filter g : Filter.PRESETS) {
+            if (g == Filter.ALPHA) continue; // eigene Liste
             prefs.edit().clear().commit();
             Deck deck = new Deck(prefs);
             deck.year = k -> Integer.parseInt(k.substring(3)) / 100;
             int oldest = 9999, newest = 0;
             for (int i = 0; i < 300; i++) { // auch wenn die eigenen Lieder einmal durch sind
-                int y = deck.year.applyAsInt(i % 5 == 0 ? deck.drawSilent(all, g) : deck.draw(all, k -> false, g));
+                int y = deck.year.applyAsInt(i % 5 == 0 ? deck.drawSilent(all, person(g)) : deck.draw(all, k -> false, person(g)));
                 oldest = Math.min(oldest, y);
                 newest = Math.max(newest, y);
             }
-            assertEquals(g.name(), g == Generation.ALPHA ? 2010 : 1950, oldest);
-            assertEquals(g.name(), g == Generation.BOOMER ? 2010 : g == Generation.X ? 2015 : 2024, newest);
+            assertEquals(g.label, 1950, oldest);
+            assertEquals(g.label, g == Filter.BOOMER ? 2010 : g == Filter.X ? 2015 : 2024, newest);
         }
     }
 
@@ -1155,10 +1254,10 @@ public class MainActivityTest {
         java.util.Set<String> all = new java.util.HashSet<>();
         for (int i = 0; i < 100; i++) all.add("de/" + i);
         Deck deck = new Deck(prefs);
-        java.util.List<String> four = deck.upcoming(all, java.util.Arrays.asList(Generation.X, Generation.Z, Generation.X, Generation.Z));
-        assertEquals(four.get(3), deck.draw(all, four.get(3)::equals, Generation.Z)); // das fertig geladene
-        assertEquals(four.get(0), deck.draw(all, k -> false, Generation.X));
-        java.util.List<String> then = deck.upcoming(all, java.util.Arrays.asList(Generation.Z, null));
+        java.util.List<String> four = deck.upcoming(all, java.util.Arrays.asList(person(Filter.X), person(Filter.Z), person(Filter.X), person(Filter.Z)));
+        assertEquals(four.get(3), deck.draw(all, four.get(3)::equals, person(Filter.Z))); // das fertig geladene
+        assertEquals(four.get(0), deck.draw(all, k -> false, person(Filter.X)));
+        java.util.List<String> then = deck.upcoming(all, java.util.Arrays.asList(person(Filter.Z), null));
         assertEquals(2, then.size());
         assertEquals(four.get(1), then.get(0));
         assertFalse(then.contains(four.get(2))); // für X wird gerade nichts gebraucht
@@ -1173,18 +1272,18 @@ public class MainActivityTest {
         android.app.AlertDialog who = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
         tap(who.getWindow().getDecorView(), "Alter?");
         android.app.AlertDialog pick = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        org.robolectric.Shadows.shadowOf(pick).clickOnItem(Generation.Y.ordinal() + 1);
+        org.robolectric.Shadows.shadowOf(pick).clickOnItem(3);
         wait(1);
         who.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         wait(1);
-        assertEquals(Generation.Y, Party.load(prefs.getString("party", "")).players.get(0).generation);
+        assertEquals(Filter.Y, Party.load(prefs.getString("party", "")).players.get(0).filter);
         assertEquals("Y\n", prefs.getString("generations", ""));
         View party = find(root, PartyView.class, null);
         assertTrue(find(party, TextView.class, "Anna · Y") != null);
         tap(party, "Gen Y"); // mitten in der Partie ändern
-        org.robolectric.Shadows.shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(Generation.ALPHA.ordinal() + 1);
+        org.robolectric.Shadows.shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(5);
         wait(1);
-        assertEquals(Generation.ALPHA, Party.load(prefs.getString("party", "")).players.get(0).generation);
+        assertEquals(Filter.ALPHA, Party.load(prefs.getString("party", "")).players.get(0).filter);
         assertTrue(find(party, TextView.class, "Gen Alpha") != null);
         tap(party, "Lied abspielen");
         wait(1);

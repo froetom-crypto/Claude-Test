@@ -25,7 +25,7 @@ final class Party {
         final String name;
         final List<Integer> years = new ArrayList<>(); // Zeitreihe, aufsteigend
         int coins = START_COINS;
-        Generation generation; // null = egal
+        Filter filter = Filter.ALL;
 
         Player(String name) {
             this.name = name;
@@ -178,7 +178,7 @@ final class Party {
     String save() {
         try {
             JSONArray all = new JSONArray();
-            for (Player p : players) all.put(new JSONObject().put("name", p.name).put("coins", p.coins).put("generation", p.generation == null ? "" : p.generation.name()).put("years", new JSONArray(p.years)));
+            for (Player p : players) all.put(new JSONObject().put("name", p.name).put("coins", p.coins).put("generation", p.filter.toString()).put("years", new JSONArray(p.years)));
             JSONArray v = new JSONArray();
             for (Map.Entry<Integer, Integer> e : vetoes.entrySet()) v.put(new JSONArray().put(e.getKey()).put(e.getValue()));
             return new JSONObject().put("players", all).put("vetoes", v).put("phase", phase.name()).put("turn", turn).put("slot", slot)
@@ -198,7 +198,7 @@ final class Party {
                 JSONObject x = all.getJSONObject(i);
                 Player q = new Player(x.getString("name"));
                 q.coins = x.getInt("coins");
-                q.generation = Generation.of(x.optString("generation"));
+                q.filter = Filter.of(x.optString("generation"));
                 JSONArray y = x.getJSONArray("years");
                 for (int k = 0; k < y.length(); k++) q.years.add(y.getInt(k));
                 p.players.add(q);
