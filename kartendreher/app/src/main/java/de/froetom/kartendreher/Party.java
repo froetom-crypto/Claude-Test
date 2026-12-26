@@ -77,6 +77,14 @@ final class Party {
         phase = Phase.PLACE;
     }
 
+    /** Beim Fortsetzen: Wer noch nicht gelegt hat, bekommt ein neues Lied statt immer wieder desselben. */
+    void restartRound() {
+        if (phase != Phase.PLACE) return;
+        phase = Phase.TURN;
+        card = "";
+        slot = -1;
+    }
+
     boolean canSkip() {
         return phase == Phase.PLACE && current().coins > 0;
     }

@@ -33,7 +33,7 @@ Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles
 
 ## Partie mit Punkten
 
-Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart.
+Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern.
 
 ## Anleitung
 

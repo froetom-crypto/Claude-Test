@@ -31,12 +31,13 @@ final class Deck {
 
     private final SharedPreferences prefs;
     private final Random random = new Random();
-    private final Set<String> drawn = new HashSet<>();
+    private final Set<String> drawn; // auch nach einem Neustart kommt erst einmal nichts doppelt
     String game;
     Set<String> extras;
 
     Deck(SharedPreferences prefs) {
         this.prefs = prefs;
+        drawn = new HashSet<>(prefs.getStringSet("drawn", new HashSet<>()));
         game = prefs.getString("game", "de");
         extras = new HashSet<>(prefs.getStringSet("extras", new HashSet<>()));
     }
@@ -81,6 +82,7 @@ final class Deck {
         }
         String key = left.get(random.nextInt(left.size()));
         drawn.add(key);
+        prefs.edit().putStringSet("drawn", new HashSet<>(drawn)).apply();
         return key;
     }
 }

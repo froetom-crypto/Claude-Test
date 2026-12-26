@@ -168,7 +168,8 @@ public class MainActivity extends ComponentActivity {
             }
         });
         fillServices();
-        if (state != null) return;
+        // Aus der Liste der letzten Apps kommt die zuletzt gescannte Karte noch einmal an: nicht wieder abspielen
+        if (state != null || (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
         openCard(getIntent());
     }
 
@@ -250,7 +251,7 @@ public class MainActivity extends ComponentActivity {
             else drawCard();
         });
         style(random, Color.TRANSPARENT, SongCard.YELLOW, TEXT);
-        edition = button("", v -> askEdition());
+        edition = button("", v -> askEdition(() -> { }));
         style(edition, Color.TRANSPARENT, SongCard.LIME, TEXT);
         edition.setSingleLine();
         edition.setMinHeight(dp(56)); // setSingleLine setzt sie zurück
@@ -341,6 +342,8 @@ public class MainActivity extends ComponentActivity {
             prefs().edit().putString("party", party.save()).apply();
         }
 
+        @Override public String hits() { return deck.shortLabel(); }
+        @Override public void chooseHits() { askEdition(partyView::refresh); }
         @Override public void leave() { leaveParty(); }
 
         @Override public void newParty() {
@@ -370,8 +373,12 @@ public class MainActivity extends ComponentActivity {
         list.setPadding(dp(20), dp(8), dp(20), 0);
         TextView info = text(16);
         info.setGravity(Gravity.START);
-        info.setPadding(0, 0, 0, dp(8));
-        info.setText("Lieder aus: " + deck.label() + ". Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.");
+        info.setPadding(0, dp(8), 0, dp(8));
+        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.");
+        Button hits = button("♫ Lieder: " + deck.shortLabel(), null);
+        hits.setOnClickListener(v -> askEdition(() -> hits.setText("♫ Lieder: " + deck.shortLabel())));
+        style(hits, Color.TRANSPARENT, SongCard.LIME, TEXT);
+        list.addView(hits, new LinearLayout.LayoutParams(-1, -2));
         list.addView(info);
         LinearLayout names = column();
         list.addView(names);
@@ -425,8 +432,9 @@ public class MainActivity extends ComponentActivity {
         status.setText("");
         for (View v : soloViews) v.setVisibility(View.GONE);
         partyView.setVisibility(View.VISIBLE);
+        party.restartRound();
         JSONArray running = cards.get(party.card);
-        if (running != null) { // unterbrochene Runde: gleiches Lied noch einmal
+        if (running != null) { // schon gelegt: gleiches Lied noch einmal
             play(running);
             show(reveal, false);
             showSolution(party.phase == Party.Phase.RESULT);
@@ -454,7 +462,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     /** Ein Spiel wählen und beliebig viele Erweiterungen dazu. */
-    private void askEdition() {
+    private void askEdition(Runnable done) {
         LinearLayout list = column();
         list.setPadding(dp(20), dp(8), dp(20), 0);
         list.addView(heading("Spiel"));
@@ -509,6 +517,7 @@ public class MainActivity extends ComponentActivity {
             deck.choose(game, chosen);
             describeEdition();
             dialog.dismiss();
+            done.run();
         });
     }
 

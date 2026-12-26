@@ -571,4 +571,52 @@ public class MainActivityTest {
         assertTrue(find(dialog, TextView.class, "Musikquiz") != null);
         assertEquals(0, services.getSelectedItemPosition());
     }
+
+    @Test public void liederLassenSichInDerPartieWechseln() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 5));
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        View party = find(root, PartyView.class, null);
+        tap(party, "Lieder:");
+        android.app.AlertDialog dialog = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        find(dialog.getWindow().getDecorView(), android.widget.RadioButton.class, "Rock").performClick();
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        assertTrue(find(party, TextView.class, "Lieder: Rock") != null);
+        tap(party, "Lied abspielen");
+        String saved = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).getString("party", "");
+        assertTrue("Karte aus Rock: " + saved, Party.load(saved).card.startsWith("de-aaaa0039/"));
+        assertEquals("Spielstand bleibt", 2, Party.load(saved).players.size());
+    }
+
+    @Test public void fortsetzenSpieltNichtImmerDasselbeLied() {
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+        p.song("de/276", 1973);
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(find(root, TextView.class, "Anna ist dran") != null);
+        assertEquals("kein Lied von selbst", null, find(root, TextView.class, "Song"));
+    }
+
+    @Test public void ausDenLetztenAppsStartetKeineAlteKarte() {
+        Intent old = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500"))
+                .addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
+        View root = Robolectric.buildActivity(MainActivity.class, old).setup().get().getWindow().getDecorView();
+        assertEquals(null, find(root, TextView.class, "Song"));
+    }
+
+    @Test public void nachNeustartKommtNichtsDoppelt() {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        java.util.Set<String> all = new java.util.HashSet<>(), seen = new java.util.HashSet<>();
+        for (int i = 0; i < 50; i++) all.add("de/" + i);
+        for (int i = 0; i < 50; i++) assertTrue("doppelt", seen.add(new Deck(prefs).draw(all)));
+    }
 }

@@ -30,6 +30,9 @@ final class PartyView extends LinearLayout {
         void flipCard(boolean open);
         void changed();
         void newParty();
+        /** Woraus gezogen wird, z. B. „Rock +1“ */
+        String hits();
+        void chooseHits();
         void leave();
     }
 
@@ -106,6 +109,7 @@ final class PartyView extends LinearLayout {
                 prompt.setText(now.name + " ist dran");
                 action("Lied abspielen", SongCard.YELLOW, SongCard.PINK, host::drawSong);
                 if (party.canBuy()) action("Karte kaufen (3 Münzen)", 0, SongCard.CYAN, () -> party.buy(host.drawYear()));
+                action("♫ Lieder: " + host.hits() + " (ändern)", 0, SongCard.LIME, host::chooseHits);
                 break;
             case PLACE:
                 prompt.setText(party.slot < 0 ? now.name + ": Wo gehört das Lied hin? Tippe auf ein Plus." : now.name + ": Bleibst du dabei?");
