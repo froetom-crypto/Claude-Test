@@ -55,7 +55,7 @@ Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pi
 
 ## Ideen-Pinnwand
 
-`Ideas.java`: Zettel mit Idee und Name, nur auf dem Handy gespeichert. „Alle Ideen teilen“ schickt sie als Text mit einem „•“ je Zeile; so eingefügt trennt die Online-Pinnwand (Claude-Artefakt, privat) sie wieder in einzelne Zettel.
+`Ideas.java`: gemeinsame Wand für alle mit der App. Die Zettel liegen in einem kleinen Speicher unter `kartendreher-ideen.higgsfield.app` (Higgsfield-Website „kartendreher-ideen“, Cloudflare Worker mit D1-Datenbank; Kopie des Quelltexts in `pinnwand/`). Jede App hat eine zufällige Kennung, gespeichert wird nur deren Hash; abnehmen kann nur das Handy, das den Zettel angepinnt hat. Grenzen: 300 Zeichen, 20 Zettel je Handy und Stunde, 200 am Tag, 500 insgesamt. Lesen kann jeder, der die Adresse kennt.
 
 ## Neue Versionen
 

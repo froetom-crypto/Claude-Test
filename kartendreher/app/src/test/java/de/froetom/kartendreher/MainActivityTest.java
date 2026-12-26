@@ -954,17 +954,63 @@ public class MainActivityTest {
         }
     }
 
-    @Test public void ideenBleibenAngepinntUndLassenSichTeilen() {
-        for (String idea : new String[] {"Mehr Wacken", ""}) {
-            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
-            tap(root, "Ideen");
-            View wall = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
-            find(wall, android.widget.EditText.class, "").setText(idea); // beim zweiten Mal leer: wird nicht angepinnt
-            tap(wall, "Anpinnen");
-            assertTrue(find(wall, TextView.class, "Mehr Wacken") != null);
-            tap(wall, "teilen");
-        }
-        Intent sent = shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity().getParcelableExtra(Intent.EXTRA_INTENT);
-        assertEquals("Ideen für den Kartendreher:\n• Mehr Wacken", sent.getStringExtra(Intent.EXTRA_TEXT));
+    @Test public void pinnwandIstFuerAlleDieselbe() throws Exception {
+        List<String[]> wall = new ArrayList<>(); // [Gerät, Idee, Name], ein nachgebauter Speicher
+        boolean[] offline = {false};
+        Ideas.worker = Runnable::run;
+        Ideas.http = (method, url, device, body) -> {
+            if (offline[0]) throw new IOException("offline");
+            try {
+                if (method.equals("POST")) {
+                    org.json.JSONObject o = new org.json.JSONObject(body);
+                    if (o.getString("text").equals("zu viel")) throw new Ideas.Refused(429);
+                    wall.add(new String[] {device, o.getString("text"), o.getString("name")});
+                }
+                if (method.equals("DELETE")) wall.remove(Integer.parseInt(url.substring(url.indexOf("id=") + 3)));
+                org.json.JSONArray all = new org.json.JSONArray();
+                for (int i = 0; i < wall.size(); i++) all.put(new org.json.JSONObject().put("id", "" + i).put("text", wall.get(i)[1]).put("name", wall.get(i)[2]).put("mine", wall.get(i)[0].equals(device)));
+                return new org.json.JSONObject().put("ideas", all).toString();
+            } catch (org.json.JSONException e) {
+                throw new IOException(e);
+            }
+        };
+        wall.add(new String[] {"anderes Handy", "Mehr Wacken", "Ben"});
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("ideas", "[[\"Alter Zettel\",\"Anna\"]]").commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Ideen");
+        wait(1);
+        View box = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        TextView foreign = find(box, TextView.class, "Mehr Wacken\n– Ben");
+        assertFalse("fremde Zettel bleiben hängen", foreign.hasOnClickListeners());
+        assertEquals("alte Zettel gehen nicht ungefragt raus", 1, wall.size());
+        tap(box, "1 alten Zettel");
+        wait(1);
+        assertEquals("Alter Zettel", wall.get(1)[1]);
+        assertFalse(find(box, TextView.class, "0 alte Zettel").isShown());
+
+        android.widget.EditText idea = find(box, android.widget.EditText.class, "");
+        tap(box, "Anpinnen"); // leer
+        assertEquals(2, wall.size());
+        idea.setText("  Teams\ngegeneinander ");
+        tap(box, "Anpinnen");
+        wait(1);
+        assertEquals("Teams gegeneinander", wall.get(2)[1]);
+        assertEquals("", idea.getText().toString());
+        idea.setText("zu viel");
+        tap(box, "Anpinnen");
+        wait(1);
+        assertTrue(find(box, TextView.class, "genug Zettel") != null);
+        assertEquals("Idee geht nicht verloren", "zu viel", idea.getText().toString());
+
+        offline[0] = true;
+        tap(box, "Neu laden");
+        wait(1);
+        assertTrue(find(box, TextView.class, "Hast du Internet") != null);
+        offline[0] = false;
+        find(box, TextView.class, "Teams gegeneinander").performClick();
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        assertEquals(2, wall.size());
+        assertEquals(null, find(box, TextView.class, "Teams gegeneinander"));
     }
 }

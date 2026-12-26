@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS ideas (
+  id TEXT PRIMARY KEY,
+  text TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  device TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ideas_at ON ideas (at);
