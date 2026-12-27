@@ -15,7 +15,7 @@ import java.util.WeakHashMap;
  * schrumpft der ganze Inhalt gleichmäßig. Erst was auch ganz klein nicht passt, muss man schieben.
  */
 final class Shrink extends ViewGroup {
-    static final float LEAST = 0.62f;
+    static final float LEAST = 0.5f;
     private static final int MOST = 36, STEP = 4;
     private final View content;
     private final Map<Button, Integer> usual = new WeakHashMap<>(); // Mindesthöhe ohne Wachsen
@@ -35,6 +35,18 @@ final class Shrink extends ViewGroup {
         if (px == room) return;
         room = px;
         forceLayout();
+    }
+
+    /** So hoch ist der Inhalt, wenn er ganz geschrumpft ist. */
+    int least(int w) {
+        trying = true;
+        List<Button> buttons = new ArrayList<>();
+        collect(content, buttons);
+        grow(buttons, 0);
+        fit(w, LEAST);
+        trying = false;
+        forceLayout();
+        return (int) Math.ceil(content.getMeasuredHeight() * LEAST);
     }
 
     /** Beim Ausprobieren der Größen nicht nach oben melden, sonst ordnet Android endlos neu an und der Akku leidet. */

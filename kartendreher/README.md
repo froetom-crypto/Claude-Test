@@ -79,7 +79,7 @@ Auf Tablets vergrößert `Screen.java` die Dichte. `MainActivity.getResources()`
 
 ## Neue Versionen
 
-Beim Start liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Neue Version: erst nach neuen deutschen Ausgaben sehen (`neue-ausgaben.py`, siehe oben), dann `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (die vorige behalten, ältere löschen: GitHub liefert `version.json` einige Minuten verzögert) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
+Beim Start und bei jedem Zurückkommen (höchstens einmal je Minute) liest die App `download/version.json` (erst auf `main`, dann auf dem Arbeitszweig) und bietet „Jetzt aktualisieren“ an (`Update.java`). Danach bleibt auf dem Startbildschirm der Knopf „Update laden“; „Anleitung“ → „Nach Update suchen“ antwortet immer, auch ohne Verbindung. Neue Version: erst nach neuen deutschen Ausgaben sehen (`neue-ausgaben.py`, siehe oben), dann `versionCode` erhöhen, bauen, `download/kartendreher-<versionCode>.apk` ablegen (die vorige behalten, ältere löschen: GitHub liefert `version.json` einige Minuten verzögert) und `version.json` anpassen (`notes` steht im Dialog). Alle APKs müssen mit demselben Schlüssel unterschrieben sein, sonst lehnt Android das Update ab. Ab Android 12 installiert sich das Update ohne weitere Nachfrage, solange `targetSdk` für das Handy neu genug ist. Der Schlüssel gehört nicht ins Projekt.
 
 ## Anleitung
 

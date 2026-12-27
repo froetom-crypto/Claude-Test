@@ -109,6 +109,10 @@ public class MainActivity extends ComponentActivity {
     private Button partyButton;
     private View[] soloViews; // im Partie-Modus ausgeblendet
     private boolean partyMode;
+    private Update update; // neuere Version, sonst null
+    private boolean updateOffered;
+    private long looked; // wann zuletzt nach Updates gesehen wurde
+    private Button updateButton;
     private boolean songBroken;
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
     private boolean playing;
@@ -217,9 +221,62 @@ public class MainActivity extends ComponentActivity {
         // Aus der Liste der letzten Apps kommt die zuletzt gescannte Karte noch einmal an: nicht wieder abspielen
         if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) openCard(getIntent());
         Update.announce(this);
-        // Auch nach dem Wiederherstellen: Android beendet die App, sobald man ihr das Installieren erlaubt
-        Update.check(this, u -> {
-            if (!isDestroyed() && !partyMode && card == null) u.offer(this); // nicht mitten ins Spiel platzen
+    }
+
+    /** Bei jedem Zurückkommen, nicht nur beim Neustart: Android lässt die App oft tagelang im Hintergrund. */
+    private void lookForUpdate() {
+        long now = SystemClock.elapsedRealtime();
+        if (looked != 0 && now - looked < 60000) return;
+        looked = now;
+        Update.check(this, (u, reached) -> {
+            if (!reached) looked = 0; // ohne Netz beim nächsten Mal gleich wieder
+            if (u != null) found(u);
+        });
+    }
+
+    /** Von selbst fragt die App je Version nur einmal und nie mitten im Spiel, der Knopf bleibt aber stehen. */
+    private void found(Update u) {
+        if (isDestroyed()) return;
+        boolean fresh = update == null || update.code != u.code;
+        update = u;
+        labelUpdate();
+        if (fresh) updateOffered = false;
+        offerUpdate();
+    }
+
+    private void offerUpdate() {
+        if (update == null || updateOffered || partyMode || card != null) return;
+        updateOffered = true;
+        update.offer(this);
+    }
+
+    private void labelUpdate() {
+        if (update != null) updateButton.setText("Update laden: " + update.name.replace("Kartendreher ", ""));
+        show(updateButton, update != null && !partyMode);
+    }
+
+    /** Aus der Anleitung heraus, immer mit Antwort. */
+    private void askForUpdate() {
+        Toast.makeText(this, "Suche nach Updates …", Toast.LENGTH_SHORT).show();
+        Update.check(this, (u, reached) -> {
+            if (isDestroyed()) return;
+            if (u != null) {
+                update = u;
+                updateOffered = true;
+                labelUpdate();
+                u.offer(this);
+                return;
+            }
+            String mine = Update.installed(this).versionName;
+            new AlertDialog.Builder(this)
+                    .setTitle(reached ? "Alles aktuell" : "Keine Verbindung")
+                    .setMessage(reached ? "Du hast Version " + mine + ", das ist die neueste. Ganz frische Updates erscheinen manchmal erst nach ein paar Minuten."
+                            : "Die Update-Seite (raw.githubusercontent.com) ist nicht erreichbar. Installiert ist Version " + mine + ".\n\nSo behebst du es: Prüfe WLAN oder mobile Daten und schalte Werbeblocker, VPN oder „Privates DNS“ kurz aus. Dann versuch es noch einmal.")
+                    .setPositiveButton(reached ? "OK" : "Noch einmal", (d, w) -> {
+                        if (!reached) askForUpdate();
+                    })
+                    .setNegativeButton(reached ? null : "Schließen", null)
+                    .show();
         });
     }
 
@@ -241,6 +298,7 @@ public class MainActivity extends ComponentActivity {
         if (external == null) fillServices(); // inzwischen kann sich etwas geändert haben
         preload();
         handler.post(poll);
+        lookForUpdate();
     }
 
     @Override protected void onResume() {
@@ -377,6 +435,10 @@ public class MainActivity extends ComponentActivity {
         partyView.setVisibility(View.GONE);
         partyView.line.setVisibility(View.GONE);
         box.addView(partyView, new LinearLayout.LayoutParams(-1, -2));
+        updateButton = button("", v -> update.offer(this));
+        style(updateButton, Color.TRANSPARENT, SongCard.LIME, TEXT);
+        show(updateButton, false);
+        box.addView(updateButton, new LinearLayout.LayoutParams(-1, -2));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
         View randomRow = row(random, edition);
         box.addView(randomRow);
@@ -696,6 +758,7 @@ public class MainActivity extends ComponentActivity {
 
     private void enterParty() {
         partyMode = true;
+        labelUpdate();
         reset();
         status.setText("");
         for (View v : soloViews) v.setVisibility(View.GONE);
@@ -724,6 +787,8 @@ public class MainActivity extends ComponentActivity {
         for (View v : soloViews) v.setVisibility(View.VISIBLE);
         labelParty();
         status.setText("Scanne eine Karte oder zieh eine Zufallskarte.");
+        labelUpdate();
+        offerUpdate();
     }
 
     private void askGlass() {
@@ -857,6 +922,7 @@ public class MainActivity extends ComponentActivity {
                     }
                     startActivity(new Intent(this, HelpActivity.class).putExtra(HelpActivity.CHAPTER, which));
                 })
+                .setPositiveButton("Nach Update suchen", (d, w) -> askForUpdate())
                 .show();
     }
 

@@ -44,19 +44,26 @@ final class GameLayout extends ViewGroup {
         int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
         setMeasuredDimension(w, h);
         int pad = dp(wide(w, h) ? WIDE_PADDING : PHONE_PADDING), inW = Math.max(0, w - 2 * pad), inH = Math.max(0, h - 2 * pad);
+        boolean wide = wide(w, h);
+        int right = Math.min(dp(WIDEST), (inW - pad) / 2), both = Math.min(dp(WIDEST), inW);
+        int least = controls.least(wide ? right : both), texts = need(wide ? inW - pad - right : both, false);
+        scroll.forceLayout(); // sonst nimmt er seine gemerkte Größe, und der Inhalt behält die Maße vom Ausprobieren
         if (line.getVisibility() != GONE) {
-            line.most((int) (h * 0.32f));
-            line.measure(MeasureSpec.makeMeasureSpec(inW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * (wide(w, h) ? 0.19f : 0.13f)), MeasureSpec.AT_MOST));
-            inH = Math.max(0, inH - line.getMeasuredHeight() - dp(GAP));
+            int all = inH;
+            for (float part = 0.32f; part > 0.15f; part -= 0.03f) { // bei Riesenschrift geben die Kärtchen nach
+                line.most((int) (h * part));
+                line.measure(MeasureSpec.makeMeasureSpec(inW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * (wide ? 0.19f : 0.13f)), MeasureSpec.AT_MOST));
+                inH = Math.max(0, all - line.getMeasuredHeight() - dp(GAP));
+                if ((wide ? Math.max(least, texts) : least + texts) <= inH) break;
+            }
         }
-        if (wide(w, h)) {
-            int right = Math.min(dp(WIDEST), (inW - pad) / 2);
+        if (wide) {
             controls.room(inH);
             measure(scroll, right + dp(BAR), inH, MeasureSpec.AT_MOST);
             measure(stage, Math.max(0, inW - pad - right), inH, MeasureSpec.EXACTLY);
         } else {
-            int both = Math.min(dp(WIDEST), inW);
-            int most = Math.max(inH * 9 / 20, Math.min(inH * 7 / 10, inH - need(both)));
+            int most = Math.max(Math.min(inH * 9 / 20, inH - texts), Math.min(inH * 7 / 10, inH - need(both, true)));
+            most = Math.max(most, Math.min(least, inH));
             controls.room(most);
             measure(scroll, both + dp(BAR), most, MeasureSpec.AT_MOST);
             measure(stage, both, Math.max(0, inH - scroll.getMeasuredHeight()), MeasureSpec.EXACTLY);
@@ -64,13 +71,15 @@ final class GameLayout extends ViewGroup {
     }
 
     /** So viel Höhe braucht die Karte mit allem, was darunter steht; aufgedeckt mehr, dann schauen alle hin. */
-    private int need(int width) {
+    private int need(int width, boolean card) {
         int need = 0;
         for (int i = 0; i < stage.getChildCount(); i++) {
             View v = stage.getChildAt(i);
             if (v.getVisibility() == GONE) continue;
             if (v instanceof SongCard) {
-                need += dp(line.getVisibility() == GONE ? 220 : ((SongCard) v).open() ? 170 : 110);
+                boolean open = ((SongCard) v).open();
+                if (card) need += dp(line.getVisibility() == GONE ? 220 : open ? 170 : 110);
+                else if (open) need += dp(110); // aufgedeckt muss sie lesbar bleiben
                 continue;
             }
             v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);

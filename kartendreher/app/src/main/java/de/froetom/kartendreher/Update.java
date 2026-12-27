@@ -31,6 +31,7 @@ import java.net.URL;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -43,6 +44,7 @@ final class Update {
     static final String[] PLACES = {PROJECT + "main/kartendreher/download/", PROJECT + "claude/sleepy-carson-mgwwvg/kartendreher/download/"};
 
     static Clip.Http http = Clip::download; // im Test ersetzt
+    private static volatile boolean reached; // zuletzt mindestens eine gültige version.json gelesen
     static Executor worker = Executors.newSingleThreadExecutor();
 
     private static final String UPDATING = "updating"; // wann zuletzt eine Installation begann
@@ -62,10 +64,12 @@ final class Update {
     /** Neueste Version, die neuer als installed ist, sonst null. Ein Ort ohne Datei zählt nicht. */
     static Update newest(int installed) {
         Update best = null;
+        reached = false;
         for (String place : PLACES) {
             try {
                 JSONObject o = new JSONObject(http.get(place + "version.json"));
                 int code = o.getInt("code");
+                reached = true;
                 if (code > (best == null ? installed : best.code)) best = new Update(code, o.getString("name"), o.getString("notes"), place + "kartendreher-" + code + ".apk");
             } catch (IOException | JSONException e) {
                 Log.i("Kartendreher", "Kein Update unter " + place + ": " + e.getMessage());
@@ -91,13 +95,14 @@ final class Update {
         Toast.makeText(c, "Version " + me.versionName + " ist installiert ✓", Toast.LENGTH_LONG).show();
     }
 
-    /** Still nachsehen; ohne Netz oder ohne neue Version passiert nichts. */
-    static void check(Context c, Consumer<Update> found) {
+    /** Nachsehen. Antwort: die neuere Version oder null, und ob die Update-Seite überhaupt erreichbar war. */
+    static void check(Context c, BiConsumer<Update, Boolean> found) {
         Handler main = new Handler(Looper.getMainLooper());
         Context app = c.getApplicationContext();
         worker.execute(() -> {
             Update u = newest(installed(app).versionCode);
-            if (u != null) main.post(() -> found.accept(u));
+            boolean reached = Update.reached;
+            main.post(() -> found.accept(u, reached));
         });
     }
 

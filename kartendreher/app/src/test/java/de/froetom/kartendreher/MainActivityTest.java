@@ -36,6 +36,7 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowMediaPlayer;
 import org.robolectric.shadows.ShadowPackageManager;
@@ -698,6 +699,43 @@ public class MainActivityTest {
         assertTrue("erst die Erlaubnis", find(allow, TextView.class, "den Schalter für den Kartendreher") != null);
     }
 
+    @Test public void updateErscheintAuchBeimZurueckkommen() {
+        Update.http = url -> version(1);
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        shadowOf(Looper.getMainLooper()).idle();
+        View root = c.get().getWindow().getDecorView();
+        assertEquals(null, find(root, android.widget.Button.class, "Update laden"));
+        Update.http = url -> version(999999);
+        c.pause().stop();
+        wait(120);
+        c.start().resume();
+        assertTrue(find(topDialog(), TextView.class, "ist da") != null);
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss(); // „Später“
+        assertTrue("der Knopf bleibt", find(root, android.widget.Button.class, "Update laden: 999999") != null);
+        org.robolectric.shadows.ShadowDialog.reset();
+        c.pause().stop();
+        wait(120);
+        c.start().resume();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("nicht ständig fragen", null, org.robolectric.shadows.ShadowDialog.getLatestDialog());
+        tap(root, "Update laden");
+        assertTrue(find(topDialog(), TextView.class, "ist da") != null);
+    }
+
+    @Test public void updateSucheAntwortetImmer() {
+        for (boolean online : new boolean[] {false, true}) {
+            Update.http = url -> {
+                if (!online) throw new IOException("offline");
+                return version(1);
+            };
+            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+            tap(root, "Anleitung");
+            topDialog();
+            ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            assertTrue(find(topDialog(), TextView.class, online ? "Alles aktuell" : "Keine Verbindung") != null);
+        }
+    }
+
     @Test public void updateKommtNachDerErlaubnisWieder() {
         Update.http = url -> version(999999);
         org.robolectric.shadows.ShadowDialog.reset();
@@ -1132,15 +1170,15 @@ public class MainActivityTest {
         }
     }
 
-    @Test @Config(sdk = 34, qualifiers = "sw320dp-w320dp-h640dp-port-hdpi") public void vergroesserteAnzeigeSchneidetHochkantNichtsAb() throws Exception {
+    @Test @Config(sdk = 34, qualifiers = "sw320dp-w320dp-h640dp-port-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE) public void vergroesserteAnzeigeSchneidetHochkantNichtsAb() throws Exception {
         nothingCut(2, 480, 960);
     }
 
-    @Test @Config(sdk = 34, qualifiers = "sw320dp-w640dp-h320dp-land-hdpi") public void vergroesserteAnzeigeSchneidetQuerNichtsAb() throws Exception {
+    @Test @Config(sdk = 34, qualifiers = "sw320dp-w640dp-h320dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE) public void vergroesserteAnzeigeSchneidetQuerNichtsAb() throws Exception {
         nothingCut(2, 960, 480);
     }
 
-    @Test @Config(sdk = 34, qualifiers = "sw600dp-w600dp-h960dp-port-hdpi") public void vergroessertesTabletSchneidetNichtsAb() throws Exception {
+    @Test @Config(sdk = 34, qualifiers = "sw600dp-w600dp-h960dp-port-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE) public void vergroessertesTabletSchneidetNichtsAb() throws Exception {
         nothingCut(1.5f, 900, 1440);
     }
 
@@ -1166,6 +1204,14 @@ public class MainActivityTest {
             inside(find(root, GameLayout.class, null), new android.graphics.Rect(0, 0, w, h), phase);
             above(root);
         }
+        // Startbildschirm mit angebotenem Update
+        Update.http = url -> version(999999);
+        View start = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        topDialog();
+        wait(1);
+        assertTrue(find(start, android.widget.Button.class, "Update laden") != null);
+        inside(find(start, GameLayout.class, null), new android.graphics.Rect(0, 0, w, h), -1);
+        Update.http = url -> version(1);
         // Auch wenn ein Lied ausfällt: Meldung, Lösung und Wiederholen sind da
         Party p = Party.start(java.util.Arrays.asList("Anna", "Maximiliane", "Cem", "Dana"), java.util.Arrays.asList(1950, 1990, 1970, 1980));
         for (int i = 0; i < 8; i++) p.current().add(1962 + 7 * i);
@@ -1212,6 +1258,10 @@ public class MainActivityTest {
         String what = "Phase " + phase + ": „" + ((TextView) v).getText() + "“ ";
         assertTrue(what + "ist zu sehen", v.getGlobalVisibleRect(seen));
         assertTrue(what + "liegt im Bild " + seen, all.contains(seen));
+        android.text.Layout text = ((TextView) v).getLayout();
+        for (int i = 0; text != null && i < text.getLineCount(); i++) {
+            assertTrue(what + "steht ganz in seinem Feld", text.getLineLeft(i) - v.getScrollX() >= -2 && text.getLineRight(i) - v.getScrollX() + ((TextView) v).getTotalPaddingLeft() <= v.getWidth() + 2);
+        }
         float scale = 1; // die Bedienung ist bei wenig Platz verkleinert (Shrink)
         for (Object o = v; o instanceof View; o = ((View) o).getParent()) scale *= ((View) o).getScaleX();
         assertTrue(what + "ist ganz zu sehen", seen.width() >= v.getWidth() * scale - 2 && seen.height() >= v.getHeight() * scale - 2);
