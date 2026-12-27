@@ -904,6 +904,39 @@ public class MainActivityTest {
         return org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
     }
 
+    @Test public void nachDemUpdateErinnertDieAppAnDieSperre() {
+        android.content.SharedPreferences prefs = RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE);
+        prefs.edit().putInt("version", 1).commit();
+        Robolectric.buildActivity(MainActivity.class).setup();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("ohne Samsungs Sperre keine Frage", null, org.robolectric.shadows.ShadowDialog.getLatestDialog());
+
+        android.content.pm.PackageInfo lock = new android.content.pm.PackageInfo();
+        lock.packageName = "com.samsung.android.rampart";
+        lock.applicationInfo = new android.content.pm.ApplicationInfo();
+        lock.applicationInfo.packageName = lock.packageName;
+        android.content.pm.ActivityInfo page = new android.content.pm.ActivityInfo();
+        page.packageName = lock.packageName;
+        page.name = "com.samsung.android.rampart.ui.MainActivity";
+        page.exported = page.enabled = true;
+        page.applicationInfo = lock.applicationInfo;
+        lock.activities = new android.content.pm.ActivityInfo[] {page};
+        shadowOf(RuntimeEnvironment.getApplication().getPackageManager()).installPackage(lock);
+        prefs.edit().putInt("version", 1).commit();
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        assertTrue(find(topDialog(), TextView.class, "Sperre wieder an?") != null);
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(page.name, shadowOf(a).getNextStartedActivity().getComponent().getClassName());
+        assertTrue("wartet beim Zurückkommen", find(topDialog(), TextView.class, "Sperre wieder an?") != null);
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+        shadowOf(Looper.getMainLooper()).idle();
+        org.robolectric.shadows.ShadowDialog.reset();
+        Robolectric.buildActivity(MainActivity.class).setup();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("danach ist Ruhe", null, org.robolectric.shadows.ShadowDialog.getLatestDialog());
+    }
+
     @Test public void samsungSperreWirdErklaertUndFuehrtZurEinstellung() {
         org.robolectric.shadows.ShadowBuild.setManufacturer("samsung");
         Update.http = url -> version(999999);

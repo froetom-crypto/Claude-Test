@@ -229,6 +229,7 @@ public class MainActivity extends ComponentActivity {
         // Aus der Liste der letzten Apps kommt die zuletzt gescannte Karte noch einmal an: nicht wieder abspielen
         if (state == null && (getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) openCard(getIntent());
         Update.announce(this);
+        Update.remindLock(this);
     }
 
     /** Beim Öffnen, bei jedem Zurückkommen und alle fünf Minuten, solange die App offen ist. Ohne Netz bald noch einmal. */

@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.view.View;
 import android.content.SharedPreferences;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -49,6 +50,7 @@ final class Update {
     private static volatile boolean reached; // zuletzt mindestens eine gültige version.json gelesen
     static Executor worker = Executors.newSingleThreadExecutor();
 
+    private static final String LOCK_OFF = "lockOff", LOCK_DUE = "lockDue"; // Samsungs Sperre: wann abgeschaltet, Erinnerung fällig
     private static final String UPDATING = "updating"; // wann zuletzt eine Installation begann
     /** Zeigt ein Problem der laufenden Installation; null, wenn gerade keine läuft. */
     private static Consumer<String> onProblem;
@@ -103,9 +105,63 @@ final class Update {
     static void announce(Context c) {
         SharedPreferences p = c.getSharedPreferences("app", Context.MODE_PRIVATE);
         PackageInfo me = installed(c);
-        if (p.getInt("version", 0) == me.versionCode) return;
+        int before = p.getInt("version", 0);
+        if (before == me.versionCode) return;
         p.edit().putInt("version", me.versionCode).apply();
+        if (before != 0 && (lockPage(c, false) != null || p.contains(LOCK_OFF))) p.edit().putBoolean(LOCK_DUE, true).apply();
         Toast.makeText(c, "Version " + me.versionName + " ist installiert ✓", Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Wer Samsungs „Automatische Sperre“ für das Update ausgeschaltet hat, soll sie wieder einschalten. Ob sie an ist,
+     * verrät Android nicht. Fragt bei jedem Öffnen, bis man „Ist an“ tippt; ohne Update erst nach einer Stunde.
+     */
+    static void remindLock(Activity a) {
+        SharedPreferences p = a.getSharedPreferences("app", Context.MODE_PRIVATE);
+        long off = p.getLong(LOCK_OFF, 0);
+        if (a.isDestroyed() || !p.getBoolean(LOCK_DUE, false) && (off == 0 || System.currentTimeMillis() - off < 3600000)) return;
+        new AlertDialog.Builder(a)
+                .setTitle("Automatische Sperre wieder an?")
+                .setMessage("Hast du Samsungs „Automatische Sperre“ für das Update ausgeschaltet? Dann schalte sie jetzt wieder ein, sie schützt dein Gerät. "
+                        + "Der Kartendreher läuft trotzdem weiter.\n\nTippe auf „Zur Sperre“. Landest du bei „Sicherheit und Datenschutz“, öffne dort „Automatische Sperre“.")
+                .setPositiveButton("Zur Sperre", (d, w) -> {
+                    remindLock(a); // wartet, wenn man zurückkommt
+                    openLock(a);
+                })
+                .setNegativeButton("Ist an", (d, w) -> p.edit().remove(LOCK_DUE).remove(LOCK_OFF).apply())
+                .setNeutralButton("Später", null)
+                .show();
+    }
+
+    /** Seite der Sperre, falls das Gerät sie hat. Samsung nennt keine feste Adresse, deshalb wird sie gesucht. */
+    private static Intent lockPage(Context c, boolean exact) {
+        try {
+            PackageInfo lock = c.getPackageManager().getPackageInfo("com.samsung.android.rampart", PackageManager.GET_ACTIVITIES);
+            if (lock.activities != null) for (ActivityInfo i : lock.activities) {
+                if (i.exported && i.enabled && i.permission == null && i.name.matches(".*\\.(Main|Settings?|Rampart|RampartMain|RampartSettings?)Activity"))
+                    return new Intent().setClassName(i.packageName, i.name);
+            }
+            return exact ? null : new Intent(Settings.ACTION_SECURITY_SETTINGS);
+        } catch (PackageManager.NameNotFoundException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static void openLock(Activity a) {
+        Intent page = lockPage(a, true);
+        try {
+            if (page != null) {
+                a.startActivity(page);
+                return;
+            }
+        } catch (ActivityNotFoundException | SecurityException e) {
+            Log.i("Kartendreher", "Sperre nicht direkt erreichbar: " + e.getMessage());
+        }
+        try {
+            a.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(a, "Die Einstellungen ließen sich nicht öffnen. Öffne sie selbst und suche dort nach „Automatische Sperre“.", Toast.LENGTH_LONG).show();
+        }
     }
 
     /** Nachsehen. Antwort: die neuere Version oder null, und ob die Update-Seite überhaupt erreichbar war. */
@@ -144,14 +200,11 @@ final class Update {
                         + "1. Tippe unten auf „Einstellungen“.\n"
                         + "2. Öffne „Automatische Sperre“ und schalte sie aus. Du findest sie unter „Sicherheit und Datenschutz“.\n"
                         + "3. Komm zurück und tippe auf „Jetzt aktualisieren“.\n"
-                        + "4. Schalte die Sperre danach wieder ein. Der Kartendreher läuft trotzdem weiter.")
+                        + "4. Schalte die Sperre danach wieder ein. Der Kartendreher erinnert dich daran und läuft trotzdem weiter.")
                 .setPositiveButton("Einstellungen", (d, w) -> {
                     offer(a); // wartet, wenn man zurückkommt
-                    try {
-                        a.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
-                    } catch (ActivityNotFoundException e) {
-                        Toast.makeText(a, "Die Einstellungen ließen sich nicht öffnen. Öffne sie selbst und suche dort nach „Automatische Sperre“.", Toast.LENGTH_LONG).show();
-                    }
+                    a.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong(LOCK_OFF, System.currentTimeMillis()).apply();
+                    openLock(a);
                 })
                 .setNegativeButton("Schließen", null)
                 .show();

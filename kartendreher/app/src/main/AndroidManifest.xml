@@ -16,6 +16,7 @@
         <package android:name="deezer.android.app" />
         <package android:name="com.aspiro.tidal" />
         <package android:name="com.soundcloud.android" />
+        <package android:name="com.samsung.android.rampart" /> <!-- Samsungs „Automatische Sperre“ -->
     </queries>
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
