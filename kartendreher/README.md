@@ -69,8 +69,6 @@ Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayo
 
 **Große Knöpfe:** Das Gerät liegt in der Tischmitte, alle sollen treffen. `Shrink.java` lässt Knöpfe in freien Platz wachsen (`R.id.grow`: 0 gar nicht, 2 die wichtigste Aktion). In der Zeitreihe zählt ein Tipp für die nächstgelegene Stelle (`Timeline.nearest`).
 
-**Schallplatten:** Jede Schaltfläche zeichnet `Vinyl.java`: ihre Farbe mit feinen Rillen darin. Kein schwarzer Rand, kein Glanz, keine Drehung.
-
 **Vergrößerte Schrift oder Anzeige:** Nichts darf abgeschnitten sein, weder hochkant noch quer. `Screen.java` sorgt für mindestens 360 dp Breite und begrenzt die Schriftvergrößerung im Spiel auf 1,15, in der Anleitung auf 2. Die Tests `…SchneidetNichtsAb` prüfen das in jeder Phase einer Partie.
 
 Auf Tablets vergrößert `Screen.java` die Dichte. `MainActivity.getResources()` rechnet dabei die Bildschirmgröße mit um, sonst werden Dialoge breiter als der Bildschirm. Nur im Emulator oder auf dem Gerät zu sehen, nicht in den Testbildern.

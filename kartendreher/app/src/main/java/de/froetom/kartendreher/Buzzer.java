@@ -154,14 +154,13 @@ final class Buzzer extends Dialog {
     private static final class Field extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String name;
-        private final Vinyl record;
-        private final int angle;
+        private final int color, angle;
         private boolean won;
 
         Field(Context c, String name, int color, int angle) {
             super(c);
             this.name = name;
-            record = new Vinyl(color, color, c.getResources().getDisplayMetrics().density, 28);
+            this.color = color;
             this.angle = angle;
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
@@ -176,9 +175,8 @@ final class Buzzer extends Dialog {
         @Override protected void onDraw(Canvas g) {
             float d = getResources().getDisplayMetrics().density, w = getWidth(), h = getHeight();
             g.drawColor(Color.BLACK);
-            int edge = Math.round(4 * d);
-            record.setBounds(edge, edge, (int) w - edge, (int) h - edge);
-            record.draw(g);
+            paint.setColor(color);
+            g.drawRoundRect(4 * d, 4 * d, w - 4 * d, h - 4 * d, 28 * d, 28 * d, paint);
             paint.setColor(SongCard.NIGHT);
             g.rotate(angle, w / 2, h / 2);
             float room = (angle % 180 == 0 ? w : h) - 48 * d;

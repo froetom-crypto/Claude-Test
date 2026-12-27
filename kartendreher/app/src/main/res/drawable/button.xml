@@ -1,0 +1,13 @@
+<!-- Knöpfe in Fenstern, im selben Stil wie die übrigen -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetBottom="4dp" android:insetLeft="3dp" android:insetRight="3dp" android:insetTop="4dp">
+    <ripple android:color="#44FFFFFF">
+        <item>
+            <shape>
+                <solid android:color="#33000000" />
+                <stroke android:width="2dp" android:color="#FF4FA3" />
+                <corners android:radius="40dp" />
+            </shape>
+        </item>
+    </ripple>
+</inset>
