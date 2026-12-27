@@ -574,6 +574,46 @@ public class MainActivityTest {
         assertTrue("wer die Taste überhört, verliert den Ton", shadowOf(a.getSystemService(AudioManager.class)).getLastAudioFocusRequest() != null);
     }
 
+    /** Läuft gut eine Sekunde vor Ablauf noch, ist kurz danach angehalten. */
+    private static void stopsAfter(MainActivity a, int seconds, int gone) {
+        AudioManager audio = a.getSystemService(AudioManager.class);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds - gone - 2));
+        assertTrue(seconds + " s: zu früh gestoppt", shadowOf(audio).getDispatchedMediaKeyEvents().isEmpty());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
+        assertFalse(seconds + " s: läuft weiter", shadowOf(audio).getDispatchedMediaKeyEvents().isEmpty());
+        assertEquals(android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, shadowOf(audio).getDispatchedMediaKeyEvents().get(0).getKeyCode());
+    }
+
+    private static MainActivity songWith(int seconds) throws Exception {
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putInt("glass", seconds).commit();
+        return deezerRunning(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500")));
+    }
+
+    @Test public void musikStopptNach30Sekunden() throws Exception { stopsAfter(songWith(30), 30, 2); }
+    @Test public void musikStopptNach60Sekunden() throws Exception { stopsAfter(songWith(60), 60, 2); }
+    @Test public void musikStopptNach90Sekunden() throws Exception { stopsAfter(songWith(90), 90, 2); }
+
+    private static void chooseTime(MainActivity a, int index) {
+        find(a.getWindow().getDecorView(), HourGlass.class, null).performClick();
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        shadowOf(d.getListView()).performItemClick(index);
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    @Test public void zeitMittenImLiedGeaendert() throws Exception {
+        MainActivity a = songWith(30);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10));
+        chooseTime(a, 1);
+        stopsAfter(a, 60, 12); // die schon gelaufene Zeit zählt mit
+    }
+
+    @Test public void zeitNachDemAufloesenGeaendert() throws Exception {
+        MainActivity a = songWith(30);
+        tap(a.getWindow().getDecorView(), "Auflösen");
+        chooseTime(a, 1);
+        stopsAfter(a, 60, 2);
+    }
+
     @Test public void spotifyWirdErklaertUndDerDienstBleibt() {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         android.widget.Spinner services = find(a.getWindow().getDecorView(), android.widget.Spinner.class, null);

@@ -25,7 +25,8 @@ final class HourGlass extends View {
     Runnable onEnd = () -> { }; // Zeit ist um, auch wenn schon früher geraten wurde
     private final Runnable end = () -> onEnd.run();
     private int seconds, state;
-    private long begin;
+    private long begin; // erster Ton des Liedes, 0 = noch keiner
+    private boolean guessed;
 
     HourGlass(Context c, int seconds) {
         super(c);
@@ -35,9 +36,12 @@ final class HourGlass extends View {
         choose(seconds);
     }
 
+    /** Andere Zeit. Läuft schon ein Lied, zählt die Zeit seit seinem ersten Ton mit. */
     void choose(int seconds) {
+        if (seconds == this.seconds && begin != 0) return;
         this.seconds = seconds;
-        ready();
+        if (begin == 0) ready();
+        else count();
     }
 
     int seconds() {
@@ -47,20 +51,29 @@ final class HourGlass extends View {
     /** Neue Karte: Sand wieder oben. */
     void ready() {
         removeCallbacks(end);
+        begin = 0;
+        guessed = false;
         set(READY);
     }
 
     /** Musik läuft. Zählt nur beim ersten Mal je Karte, Pause und Wiederholen starten nicht neu. */
     void begin() {
-        if (state != READY || seconds == 0) return;
+        if (begin != 0) return;
         begin = SystemClock.uptimeMillis();
-        set(RUNNING);
-        postDelayed(end, seconds * 1000L);
+        count();
+    }
+
+    private void count() {
+        removeCallbacks(end);
+        long rest = begin + seconds * 1000L - SystemClock.uptimeMillis();
+        if (seconds > 0) postDelayed(end, Math.max(0, rest));
+        set(guessed || seconds == 0 ? STOPPED : rest > 0 ? RUNNING : OVER);
         tick();
     }
 
-    /** Geraten oder aufgelöst. */
+    /** Geraten oder aufgelöst. Die Musik endet trotzdem erst mit der Zeit. */
     void stop() {
+        guessed = true;
         if (state == READY || state == RUNNING) set(STOPPED);
     }
 
