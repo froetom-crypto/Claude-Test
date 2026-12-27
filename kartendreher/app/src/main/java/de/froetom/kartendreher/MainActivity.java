@@ -292,7 +292,7 @@ public class MainActivity extends ComponentActivity {
     private void arrange(android.content.res.Configuration c) {
         boolean wide = GameLayout.wide(c.screenWidthDp, c.screenHeightDp);
         songCard.limit(wide ? Math.max(dp(190), getResources().getDisplayMetrics().heightPixels * 48 / 100) : Integer.MAX_VALUE);
-        ViewGroup.LayoutParams p = partyMode && !songBroken && (wide || c.screenHeightDp < 700) ? beside : below;
+        ViewGroup.LayoutParams p = partyMode && !songBroken && (wide || trouble == null) ? beside : below;
         if (playPause.getLayoutParams() == p) return;
         ((ViewGroup) playPause.getParent()).removeView(playPause);
         if (p == beside) news.addView(playPause, p);
@@ -364,12 +364,13 @@ public class MainActivity extends ComponentActivity {
         show(reveal, false);
         style(playPause, Color.TRANSPARENT, SongCard.CYAN, TEXT);
         style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
+        for (Button b : new Button[] {playPause, reveal}) b.setMinHeight(dp(68));
         music = row(playPause, reveal);
         stage.addView(music);
         solve = button("ⓘ Grund und Lösung", v -> explain(trouble));
         style(solve, Color.TRANSPARENT, SongCard.ORANGE, TEXT);
         solve.setTextSize(15);
-        solve.setMinHeight(dp(48));
+        solve.setMinHeight(dp(56));
         stage.addView(solve, new LinearLayout.LayoutParams(-1, -2));
         show(solve, false);
         below = playPause.getLayoutParams();
@@ -826,7 +827,7 @@ public class MainActivity extends ComponentActivity {
         b.setTag(e.getKey());
         b.setTextSize(18);
         b.setTextColor(TEXT);
-        b.setMinHeight(dp(48));
+        b.setMinHeight(dp(56));
     }
 
     private TextView heading(String s) {
@@ -982,9 +983,8 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void reset() {
-        clearTrouble();
         songBroken = false;
-        arrange(getResources().getConfiguration());
+        clearTrouble();
         card = null;
         fallback = null;
         scannedAt = SystemClock.uptimeMillis();
@@ -1167,7 +1167,7 @@ public class MainActivity extends ComponentActivity {
                 TextView t = text(17);
                 t.setText(getItem(i));
                 t.setGravity(Gravity.CENTER_VERTICAL);
-                t.setMinHeight(dp(48));
+                t.setMinHeight(dp(56));
                 t.setPadding(dp(24), dp(6), dp(24), dp(6));
                 return t;
             }
@@ -1222,6 +1222,7 @@ public class MainActivity extends ComponentActivity {
         boolean web = service == Service.QOBUZ_WEB;
         int missing = missingSteps();
         openQobuz.setVisibility(web ? View.VISIBLE : View.GONE);
+        ((View) this.web.getParent()).setVisibility(web ? View.VISIBLE : View.INVISIBLE); // sonst zeichnet er sich verdeckt ständig neu
         setup.setVisibility(missing > 0 ? View.VISIBLE : View.GONE);
         if (web && !webLoaded) {
             webLoaded = true;
@@ -1274,12 +1275,14 @@ public class MainActivity extends ComponentActivity {
         status.setText(t.brief);
         solve.setText("ⓘ Grund und Lösung");
         show(solve, true);
+        arrange(getResources().getConfiguration());
     }
 
     private void clearTrouble() {
         trouble = null;
         muted = false;
         show(solve, false);
+        arrange(getResources().getConfiguration());
     }
 
     private boolean muted;

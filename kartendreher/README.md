@@ -67,6 +67,8 @@ Klappt etwas nicht, nennt die App immer Grund und Lösung. Alle Störungen beim 
 
 Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; wird es eng, schrumpft die Bedienung (`Shrink.java`), und Zeitreihe und Punktestände brechen in eine neue Zeile um (`Flow.java`). `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. In der Partie liegt die Zeitreihe (`Timeline.java`) als eigener Streifen über der ganzen Breite; die Kärtchen richten sich nach dem Platz, nicht nach der eingestellten Schriftgröße. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
 
+**Große Knöpfe:** Das Gerät liegt in der Tischmitte, alle sollen treffen. `Shrink.java` lässt Knöpfe in freien Platz wachsen (`R.id.grow`: 0 gar nicht, 2 die wichtigste Aktion). In der Zeitreihe zählt ein Tipp für die nächstgelegene Stelle (`Timeline.nearest`).
+
 **Vergrößerte Schrift oder Anzeige:** Nichts darf abgeschnitten sein, weder hochkant noch quer. `Screen.java` sorgt für mindestens 360 dp Breite und begrenzt die Schriftvergrößerung im Spiel auf 1,15, in der Anleitung auf 2. Die Tests `…SchneidetNichtsAb` prüfen das in jeder Phase einer Partie.
 
 Auf Tablets vergrößert `Screen.java` die Dichte. `MainActivity.getResources()` rechnet dabei die Bildschirmgröße mit um, sonst werden Dialoge breiter als der Bildschirm. Nur im Emulator oder auf dem Gerät zu sehen, nicht in den Testbildern.

@@ -168,8 +168,15 @@ final class PartyView extends LinearLayout {
             row.setBaselineAligned(false);
             Button leave = button("Zum Start", 0, Color.TRANSPARENT, host::leave);
             leave.setContentDescription("Zum Start, die Partie wird gespeichert");
+            leave.setMinHeight(dp(46));
+            leave.setTag(R.id.grow, 0); // selten gebraucht: kleiner, dann tippt auch niemand aus Versehen darauf
             row.addView(leave, new LayoutParams(0, -2, 1));
-            if (party.phase != Party.Phase.OVER) row.addView(button("Partie löschen", 0, Color.TRANSPARENT, host::askDelete), new LayoutParams(0, -2, 1));
+            if (party.phase != Party.Phase.OVER) {
+                Button delete = button("Partie löschen", 0, Color.TRANSPARENT, host::askDelete);
+                delete.setMinHeight(dp(46));
+                delete.setTag(R.id.grow, 0);
+                row.addView(delete, new LayoutParams(0, -2, 1));
+            }
             actions.addView(row, new LayoutParams(-1, -2));
         }
     }
@@ -193,6 +200,8 @@ final class PartyView extends LinearLayout {
             host.flipCard(true);
         });
         b.setMinHeight(dp(72));
+        b.setTextSize(20);
+        b.setTag(R.id.grow, 2);
         Runnable go = b::performClick;
         b.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -261,8 +270,8 @@ final class PartyView extends LinearLayout {
             b.setText(items.get(i));
             b.setAllCaps(false);
             MainActivity.style(b, 0, SongCard.CYAN, Color.WHITE);
-            b.setTextSize(20);
-            b.setMinHeight(dp(64));
+            b.setTextSize(21);
+            b.setMinHeight(dp(80));
             b.setOnClickListener(v -> {
                 d.dismiss();
                 done.accept(index);
@@ -328,7 +337,12 @@ final class PartyView extends LinearLayout {
     }
 
     private void action(String label, int fill, int color, Runnable r) {
-        actions.addView(button(label, fill, color, r), new LayoutParams(-1, -2));
+        Button b = button(label, fill, color, r);
+        if (fill != 0) { // die wichtigste Aktion ist die größte
+            b.setTag(R.id.grow, 2);
+            b.setTextSize(20);
+        }
+        actions.addView(b, new LayoutParams(-1, -2));
     }
 
     private Button button(String label, int fill, int color, Runnable r) {

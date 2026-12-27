@@ -11,12 +11,12 @@ import android.widget.ScrollView;
  */
 final class GameLayout extends ViewGroup {
     private static final int PHONE_PADDING = 24, WIDE_PADDING = 12, WIDEST = 560, BAR = 8, GAP = 10;
-    private final View stage;
+    private final ViewGroup stage;
     private final Timeline line;
     private final ScrollView scroll;
     private final Shrink controls;
 
-    GameLayout(Context c, View stage, Timeline line, View controls) {
+    GameLayout(Context c, ViewGroup stage, Timeline line, View controls) {
         super(c);
         this.line = line;
         this.stage = stage;
@@ -46,7 +46,7 @@ final class GameLayout extends ViewGroup {
         int pad = dp(wide(w, h) ? WIDE_PADDING : PHONE_PADDING), inW = Math.max(0, w - 2 * pad), inH = Math.max(0, h - 2 * pad);
         if (line.getVisibility() != GONE) {
             line.most((int) (h * 0.32f));
-            line.measure(MeasureSpec.makeMeasureSpec(inW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * (wide(w, h) ? 0.19f : 0.115f)), MeasureSpec.AT_MOST));
+            line.measure(MeasureSpec.makeMeasureSpec(inW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * (wide(w, h) ? 0.19f : 0.13f)), MeasureSpec.AT_MOST));
             inH = Math.max(0, inH - line.getMeasuredHeight() - dp(GAP));
         }
         if (wide(w, h)) {
@@ -56,10 +56,27 @@ final class GameLayout extends ViewGroup {
             measure(stage, Math.max(0, inW - pad - right), inH, MeasureSpec.EXACTLY);
         } else {
             int both = Math.min(dp(WIDEST), inW);
-            controls.room(inH * 3 / 5);
-            measure(scroll, both + dp(BAR), inH * 3 / 5, MeasureSpec.AT_MOST);
+            int most = Math.max(inH * 9 / 20, Math.min(inH * 7 / 10, inH - need(both)));
+            controls.room(most);
+            measure(scroll, both + dp(BAR), most, MeasureSpec.AT_MOST);
             measure(stage, both, Math.max(0, inH - scroll.getMeasuredHeight()), MeasureSpec.EXACTLY);
         }
+    }
+
+    /** So viel Höhe braucht die Karte mit allem, was darunter steht; aufgedeckt mehr, dann schauen alle hin. */
+    private int need(int width) {
+        int need = 0;
+        for (int i = 0; i < stage.getChildCount(); i++) {
+            View v = stage.getChildAt(i);
+            if (v.getVisibility() == GONE) continue;
+            if (v instanceof SongCard) {
+                need += dp(line.getVisibility() == GONE ? 220 : ((SongCard) v).open() ? 170 : 110);
+                continue;
+            }
+            v.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED);
+            need += v.getMeasuredHeight();
+        }
+        return need;
     }
 
     private static void measure(View v, int w, int h, int mode) {

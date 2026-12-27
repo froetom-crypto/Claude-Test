@@ -75,7 +75,7 @@ final class Buzzer extends Dialog {
             i += pair ? 2 : 1;
         }
         // Eigener Streifen unter den Feldern, damit beim Hauen niemand aus Versehen abbricht
-        int bar = Math.round(72 * c.getResources().getDisplayMetrics().density);
+        int bar = Math.round(88 * c.getResources().getDisplayMetrics().density);
         FrameLayout.LayoutParams above = new FrameLayout.LayoutParams(-1, -1);
         above.bottomMargin = bar;
         root.addView(board, above);

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
 
@@ -12,8 +14,9 @@ import android.widget.TextView;
  * Zeile zu klein, geht es in der nächsten weiter. Zahlen brechen nie um, egal welche Schriftgröße eingestellt ist.
  */
 final class Timeline extends Flow {
-    static final int SMALLEST = 48, NICE = 58, LARGEST = 120, LEAST = 24;
-    private static final float SLOT = 0.62f, GAP = 0.05f;
+    private View aimed; // Stelle, die der Finger gerade meint
+    static final int SMALLEST = 48, NICE = 64, LARGEST = 120, LEAST = 24;
+    private static final float SLOT = 0.75f, GAP = 0.05f;
     private int most = Integer.MAX_VALUE;
 
     Timeline(Context c) {
@@ -48,6 +51,45 @@ final class Timeline extends Flow {
         t.setPadding(0, 0, 0, 0);
         t.setGravity(Gravity.CENTER);
         addView(t, new ViewGroup.MarginLayoutParams(0, 0));
+    }
+
+    /** Man muss das Plus nicht genau treffen: Ein Tipp irgendwo in die Reihe meint die nächstgelegene Stelle. */
+    private View nearest(float x, float y) {
+        View best = null;
+        float least = Float.MAX_VALUE;
+        for (int i = 0; i < getChildCount(); i++) {
+            View v = getChildAt(i);
+            if (!slot(i) || !v.isEnabled()) continue;
+            float up = Math.max(0, Math.max(v.getTop() - y, y - v.getBottom()));
+            float far = Math.abs(x - (v.getLeft() + v.getRight()) / 2f) + up * 1000; // erst die Zeile, dann die Stelle darin
+            if (far < least) {
+                least = far;
+                best = v;
+            }
+        }
+        return best;
+    }
+
+    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+        return nearest(e.getX(), e.getY()) != null;
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility") // die Stellen selbst bleiben für Vorlesehilfen anklickbar
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        int what = e.getActionMasked();
+        if (what == MotionEvent.ACTION_DOWN || what == MotionEvent.ACTION_MOVE) {
+            View now = nearest(e.getX(), e.getY());
+            if (now != aimed && aimed != null) aimed.setPressed(false);
+            aimed = now;
+            if (now != null) now.setPressed(true);
+        } else if (what == MotionEvent.ACTION_UP || what == MotionEvent.ACTION_CANCEL) {
+            View hit = aimed;
+            aimed = null;
+            if (hit == null) return false;
+            hit.setPressed(false);
+            if (what == MotionEvent.ACTION_UP && hit.isAttachedToWindow()) hit.performClick();
+        }
+        return aimed != null || what == MotionEvent.ACTION_UP;
     }
 
     private boolean slot(int i) {

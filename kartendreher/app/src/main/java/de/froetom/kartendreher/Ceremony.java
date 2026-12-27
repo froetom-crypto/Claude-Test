@@ -127,6 +127,7 @@ final class Ceremony extends Dialog {
         b.setText(label);
         b.setAllCaps(false);
         MainActivity.style(b, fill, line, ink);
+        b.setMinHeight(Math.round(72 * getContext().getResources().getDisplayMetrics().density));
         b.setOnClickListener(v -> {
             dismiss();
             r.run();

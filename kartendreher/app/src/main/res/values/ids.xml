@@ -1,0 +1,4 @@
+<resources>
+    <!-- Wie stark ein Knopf in freien Platz wächst (Shrink.java): 0 gar nicht, 1 normal, 2 die wichtigste Aktion -->
+    <item name="grow" type="id" />
+</resources>

@@ -21,6 +21,7 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebResourceRequest;
@@ -1079,7 +1080,7 @@ public class MainActivityTest {
         game.measure(View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY));
         game.layout(0, 0, 1600, 780);
         assertTrue("quer: Karte links neben der Bedienung", place(card)[2] <= place(party)[0]);
-        assertTrue("Karte bleibt groß genug: " + card.getHeight(), card.getHeight() > 300);
+        assertTrue("Karte bleibt groß genug: " + card.getHeight(), card.getHeight() > 270);
     }
 
     @Test @Config(sdk = 34, qualifiers = "w800dp-h1280dp-port-mdpi") public void aufTabletsWirdAllesGroesser() {
@@ -1214,6 +1215,32 @@ public class MainActivityTest {
         float scale = 1; // die Bedienung ist bei wenig Platz verkleinert (Shrink)
         for (Object o = v; o instanceof View; o = ((View) o).getParent()) scale *= ((View) o).getScaleX();
         assertTrue(what + "ist ganz zu sehen", seen.width() >= v.getWidth() * scale - 2 && seen.height() >= v.getHeight() * scale - 2);
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "sw390dp-w390dp-h800dp-port-xhdpi") public void knoepfeTrifftManAuchUngenau() {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        float d = root.getResources().getDisplayMetrics().density;
+        int[] layouts = {0};
+        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> layouts[0]++);
+        wait(3);
+        assertTrue("in Ruhe wird nicht ständig neu angeordnet: " + layouts[0], layouts[0] <= 2);
+        View main = find(root, android.widget.Button.class, "Lied abspielen");
+        assertTrue("wichtigster Knopf groß: " + main.getHeight() / d, main.getHeight() >= 88 * d);
+        tap(root, "Lied abspielen");
+        wait(1);
+        Timeline line = find(root, Timeline.class, null);
+        for (int at : new int[] {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP}) { // ganz rechts am Rand, weit neben dem Plus
+            line.dispatchTouchEvent(MotionEvent.obtain(0, 0, at, line.getWidth() - 2, line.getHeight() - 2, 0));
+        }
+        wait(1);
+        assertTrue("die letzte Stelle ist gewählt", ((TextView) line.getChildAt(2)).getText().toString().contains("?"));
+        assertTrue(find(root, android.widget.Button.class, "Fertig, hier liegt es") != null);
     }
 
     @Test public void jedeStoerungNenntGrundUndLoesung() {
