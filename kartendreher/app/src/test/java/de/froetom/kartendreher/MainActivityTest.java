@@ -763,6 +763,48 @@ public class MainActivityTest {
         assertTrue(find(topDialog(), TextView.class, "ist da") != null);
     }
 
+    @Test public void updateErscheintOhneNeustartUndInDerPartie() {
+        volume(5);
+        Clip.worker = Runnable::run;
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(30000, 5));
+        Update.http = url -> version(1);
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        View root = c.get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        tap(root, "Lied abspielen");
+        org.robolectric.shadows.ShadowDialog.reset();
+        Update.http = url -> version(999999);
+        wait(330); // die App bleibt einfach offen
+        assertEquals("nicht mitten im Lied", null, org.robolectric.shadows.ShadowDialog.getLatestDialog());
+        View party = find(root, PartyView.class, null);
+        tap(root, "+");
+        tap(party, "Fertig");
+        tap(topDialog(), "Kein Veto");
+        wait(1);
+        assertFalse(find(root, android.widget.Button.class, "Update laden").isShown());
+        tap(party, "Auflösen");
+        tap(party, "Weiter: Ben");
+        c.windowFocusChanged(true);
+        wait(2);
+        assertTrue(find(topDialog(), TextView.class, "ist da") != null);
+        assertTrue(find(root, android.widget.Button.class, "Update laden: 999999").isShown());
+    }
+
+    @Test public void updateKommtSofortVomNeuestenStand() {
+        String sha = "3deefd8fb702cea81741552a4a19c2065178a2e1";
+        Update.http = url -> {
+            if (url.contains("api.github.com")) return "{\"object\":{\"sha\":\"" + sha + "\"}}";
+            if (url.contains("/main/")) throw new IOException("HTTP 404");
+            return version(url.contains(sha) ? 23 : 22); // der Zweig zeigt noch den alten Stand
+        };
+        Update u = Update.newest(22);
+        assertEquals("https://raw.githubusercontent.com/froetom-crypto/Claude-Test/" + sha + "/kartendreher/download/kartendreher-23.apk", u.url);
+    }
+
     @Test public void updateSucheAntwortetImmer() {
         for (boolean online : new boolean[] {false, true}) {
             Update.http = url -> {
@@ -1309,6 +1351,19 @@ public class MainActivityTest {
             inside(find(root, GameLayout.class, null), new android.graphics.Rect(0, 0, w, h), phase);
             above(root);
         }
+        // Partie mit angebotenem Update
+        Update.http = url -> version(999999);
+        Party turn = Party.start(java.util.Arrays.asList("Anna", "Maximiliane", "Cem", "Dana"), java.util.Arrays.asList(1950, 1990, 1970, 1980));
+        for (int i = 0; i < 8; i++) turn.current().add(1962 + 7 * i);
+        turn.current().coins = 4;
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", turn.save()).commit();
+        View playing = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        topDialog();
+        tap(playing, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(2);
+        assertTrue(find(playing, android.widget.Button.class, "Update laden").isShown());
+        inside(find(playing, GameLayout.class, null), new android.graphics.Rect(0, 0, w, h), 0);
         // Startbildschirm mit angebotenem Update
         Update.http = url -> version(999999);
         View start = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();

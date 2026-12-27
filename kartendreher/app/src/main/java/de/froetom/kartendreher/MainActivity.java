@@ -112,6 +112,7 @@ public class MainActivity extends ComponentActivity {
     private Update update; // neuere Version, sonst null
     private boolean updateOffered;
     private long looked; // wann zuletzt nach Updates gesehen wurde
+    private boolean lookFailed;
     private Button updateButton;
     private boolean songBroken;
     private JSONArray card; // [Ausgabe, Nummer, Interpret, Titel, Jahr]
@@ -159,6 +160,8 @@ public class MainActivity extends ComponentActivity {
             if (service == Service.QOBUZ_WEB) js("window.__kd ? __kd.status() : null", MainActivity.this::showStatus);
             if (clipMode()) showClip();
             else if (externalStarted) showExternalPlaying();
+            lookForUpdate(300000);
+            if (hasWindowFocus()) offerUpdate(); // aufgeschoben, solange ein Lied zu raten oder ein anderes Fenster offen war
             handler.postDelayed(this, 700);
         }
     };
@@ -228,36 +231,41 @@ public class MainActivity extends ComponentActivity {
         Update.announce(this);
     }
 
-    /** Bei jedem Zurückkommen, nicht nur beim Neustart: Android lässt die App oft tagelang im Hintergrund. */
-    private void lookForUpdate() {
+    /** Beim Öffnen, bei jedem Zurückkommen und alle fünf Minuten, solange die App offen ist. Ohne Netz bald noch einmal. */
+    private void lookForUpdate(long pause) {
         long now = SystemClock.elapsedRealtime();
-        if (looked != 0 && now - looked < 60000) return;
+        if (looked != 0 && now - looked < (lookFailed ? Math.min(pause, 30000) : pause)) return;
         looked = now;
         Update.check(this, (u, reached) -> {
-            if (!reached) looked = 0; // ohne Netz beim nächsten Mal gleich wieder
-            if (u != null) found(u);
+            lookFailed = !reached;
+            if (u != null) found(u, pause < 300000 || hasWindowFocus());
         });
     }
 
-    /** Von selbst fragt die App je Version nur einmal und nie mitten im Spiel, der Knopf bleibt aber stehen. */
-    private void found(Update u) {
+    /** Von selbst fragt die App je Version nur einmal und nie mitten im Lied, der Knopf bleibt aber stehen. */
+    private void found(Update u, boolean now) {
         if (isDestroyed()) return;
         boolean fresh = update == null || update.code != u.code;
         update = u;
         labelUpdate();
         if (fresh) updateOffered = false;
-        offerUpdate();
+        if (now) offerUpdate(); // sonst in poll, sobald kein anderes Fenster mehr offen ist
     }
 
     private void offerUpdate() {
-        if (update == null || updateOffered || partyMode || card != null) return;
+        if (update == null || updateOffered || !updateFits() || !partyMode && card != null && !songCard.open()) return;
         updateOffered = true;
         update.offer(this);
     }
 
     private void labelUpdate() {
         if (update != null) updateButton.setText("Update laden: " + update.name.replace("Kartendreher ", ""));
-        show(updateButton, update != null && !partyMode);
+        show(updateButton, update != null && updateFits());
+    }
+
+    /** In der Partie nur zwischen zwei Liedern. Der Spielstand ist dann gespeichert und geht nach dem Update weiter. */
+    private boolean updateFits() {
+        return !partyMode || party.phase == Party.Phase.TURN || party.phase == Party.Phase.OVER;
     }
 
     /** Aus der Anleitung heraus, immer mit Antwort. */
@@ -303,7 +311,7 @@ public class MainActivity extends ComponentActivity {
         if (external == null) fillServices(); // inzwischen kann sich etwas geändert haben
         preload();
         handler.post(poll);
-        lookForUpdate();
+        lookForUpdate(60000);
     }
 
     @Override protected void onResume() {
@@ -519,6 +527,7 @@ public class MainActivity extends ComponentActivity {
                 }
             }
             prefs().edit().putString("party", party.save()).apply();
+            if (updateButton != null) labelUpdate();
             preload(); // passend zu denen, die als Nächste dran sind
         }
 

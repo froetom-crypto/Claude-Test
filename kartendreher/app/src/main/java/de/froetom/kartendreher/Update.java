@@ -39,7 +39,9 @@ import java.util.function.Consumer;
  * wenn sie mit demselben Schlüssel unterschrieben sind, und fragt vorher immer nach.
  */
 final class Update {
-    private static final String PROJECT = "https://raw.githubusercontent.com/froetom-crypto/Claude-Test/refs/heads/";
+    private static final String FILES = "https://raw.githubusercontent.com/froetom-crypto/Claude-Test/", PROJECT = FILES + "refs/heads/";
+    /** Nennt den neuesten Stand sofort. Die Adressen in PLACES liefern bis zu fünf Minuten lang noch den alten. */
+    private static final String NEWEST = "https://api.github.com/repos/froetom-crypto/Claude-Test/git/ref/heads/claude/sleepy-carson-mgwwvg";
     /** Hier liegen version.json und die APK; wird der Zweig einmal übernommen, geht es auf main weiter. */
     static final String[] PLACES = {PROJECT + "main/kartendreher/download/", PROJECT + "claude/sleepy-carson-mgwwvg/kartendreher/download/"};
 
@@ -65,7 +67,7 @@ final class Update {
     static Update newest(int installed) {
         Update best = null;
         reached = false;
-        for (String place : PLACES) {
+        for (String place : new String[] {PLACES[0], fresh()}) {
             try {
                 JSONObject o = new JSONObject(http.get(place + "version.json"));
                 int code = o.getInt("code");
@@ -76,6 +78,17 @@ final class Update {
             }
         }
         return best;
+    }
+
+    /** Ordner genau des neuesten Standes. Antwortet GitHub nicht (60 Fragen je Stunde und Anschluss), geht es über den Zweig. */
+    private static String fresh() {
+        try {
+            String sha = new JSONObject(http.get(NEWEST)).getJSONObject("object").getString("sha");
+            if (sha.matches("[0-9a-f]{40}")) return FILES + sha + "/kartendreher/download/";
+        } catch (IOException | JSONException e) {
+            Log.i("Kartendreher", "Neuester Stand unbekannt: " + e.getMessage());
+        }
+        return PLACES[1];
     }
 
     static PackageInfo installed(Context c) {
