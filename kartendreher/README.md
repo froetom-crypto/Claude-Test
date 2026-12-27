@@ -47,11 +47,17 @@ Ohne Karten spielen: „Zufallskarte“ zieht aus der gewählten Mischung (alles
 
 `HourGlass.java`: startet mit dem ersten Ton eines Lieds, einmal je Karte, und hält beim Auflösen. Am Ende gibt es Ton und Vibration, gesperrt wird nichts. Antippen ändert die Zeit (30, 60, 90 Sekunden oder aus). Das Originalspiel hat kein Zeitlimit; 30 Sekunden entsprechen einer Hörprobe.
 
+Mit Ablauf der Zeit stoppt die Musik (`MainActivity.timeUp`), auch wenn schon geraten wurde; „Weiter“ spielt sie fort. Fremde Musik-Apps bekommen die Pause-Taste und, falls sie nicht reagieren, wird ihnen der Ton entzogen.
+
+## Musikrichtungen und Karneval
+
+`genres-holen.py` schreibt zu jeder Karte Apples Musikrichtung nach `assets/genres.json` (Buchstaben: `Genre.java`). Im Spielprofil sind mehrere wählbar; die Lieder kommen dann aus allen Ausgaben. Die Ausgabe „Kölner Karneval“ gibt es nicht zu kaufen: 62 eigene Karten (`karneval/…` in `karten.json`, von Hand zusammengestellt, Jahre aus Apples Angebot und bekannten Diskografien) und 5 aus der Schlagerparty, alle von Kölner Bands. Für die eigenen fehlen YouTube-Links, dort läuft die Hörprobe.
+
 ## Partie mit Punkten
 
-Spielen ohne Karten und Münzen (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Wer zuerst zehn Karten hat, gewinnt. Der Spielstand übersteht einen Neustart. „Partie löschen“ verwirft ihn nach einer Rückfrage, in der Partie oder über „Partie fortsetzen“. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern. „Kein Veto, weiter“ beendet die Buzzer-Zeit sofort.
+Spielen ohne Karten und Münzen, auf Wunsch mit eigenen: Wer dran ist, zieht ein Zufallslied oder scannt eine Karte (`Party.java` Regeln und Spielstand, `PartyView.java` Oberfläche). Alle bekommen eine Startkarte und zwei Münzen; Stelle in der Zeitreihe antippen, danach ist der ganze Bildschirm zehn Sekunden lang ein Buzzer mit einem Farbfeld je Person (`Buzzer.java`). Der erste Schlag zählt, alles andere ist gesperrt; bezahlt wird erst mit der gewählten Stelle. „Auflösen“ braucht langes Drücken. Hat jemand zehn Karten, wird die Runde noch zu Ende gespielt, dann gewinnt, wer die meisten hat (Gleichstand: Münzen, sonst gemeinsam). „Weiterspielen“ hebt das Ziel für alle um fünf Karten. Der Spielstand übersteht einen Neustart. „Partie löschen“ verwirft ihn nach einer Rückfrage, in der Partie oder über „Partie fortsetzen“. Woraus gezogen wird, lässt sich beim Anlegen und vor jedem Lied ändern. „Kein Veto, weiter“ beendet die Buzzer-Zeit sofort.
 
-Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pinkes Kreuz mit Wackeln oder orange, wenn ein Veto die Karte holt; danach bleibt es als Siegel in der Ecke. `Ceremony.java` ist die Siegerehrung: eine von vier Shows (Vorhang, Plattenrennen, Rampenlicht, Umschlag, nie zweimal dieselbe hintereinander), dann Treppchen, ein Sonderpreis aus dem Spielstand und eins von drei Finalen.
+Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pinkes Kreuz mit Wackeln oder orange, wenn ein Veto die Karte holt; danach bleibt es als Siegel in der Ecke. `Ceremony.java` ist die Siegerehrung: eine von vier Shows (Vorhang, Plattenrennen, Rampenlicht, Umschlag, nie zweimal dieselbe hintereinander), dann Treppchen, zu jeder Person ein Spruch (`Ceremony.jokes`, oft passend zum Spielstand) und eins von drei Finalen.
 
 ### Generationen
 

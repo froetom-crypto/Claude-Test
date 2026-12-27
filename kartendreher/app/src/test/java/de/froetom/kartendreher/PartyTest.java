@@ -95,7 +95,13 @@ public class PartyTest {
                     for (int i = 1; i < x.years.size(); i++) assertTrue(x.years.get(i - 1) <= x.years.get(i));
                 }
             }
-            assertEquals(Party.GOAL, p.players.get(p.winner).years.size());
+            assertTrue(p.players.get(p.winner).years.size() >= Party.GOAL);
+            assertEquals("alle waren gleich oft dran", p.players.size() - 1, p.turn);
+            for (int i = 0; i < p.players.size(); i++) assertTrue(p.compare(p.winner, i) <= 0);
+            p.goOn();
+            assertEquals(Party.Phase.TURN, p.phase);
+            assertEquals(0, p.turn);
+            assertFalse(p.anyDone());
         }
     }
 
@@ -131,8 +137,28 @@ public class PartyTest {
         p.confirm();
         p.reveal();
         p.next();
+        for (int i = 1; i < 3; i++) { // die anderen dürfen noch nachziehen
+            assertEquals(Party.Phase.TURN, p.phase);
+            assertEquals(i, p.turn);
+            p.song("de/2", 1900);
+            p.place(p.current().years.size());
+            p.confirm();
+            p.reveal();
+            p.next();
+        }
         assertEquals(Party.Phase.OVER, p.phase);
+        assertEquals("Kind", p.winners());
         assertEquals(java.util.Arrays.asList(0, 1, 2), Ceremony.ranking(p)); // Oma fehlen drei, Tom sieben
         assertEquals("alte Spielstände", Party.GOAL, Party.load(p.save().replaceAll("\"goal\":\\d+,?", "")).players.get(0).goal);
+    }
+
+    @Test public void gleichstandGewinnenAlle() {
+        Party p = Party.start(java.util.Arrays.asList("A", "B", "C"), java.util.Arrays.asList(1990, 1990, 1990));
+        for (int i = 0; i < 9; i++) for (int k = 0; k < 2; k++) p.players.get(k).add(1960 + i);
+        assertEquals("A & B", p.winners());
+        java.util.List<Integer> order = Ceremony.ranking(p);
+        assertEquals("[1, 1, 3]", java.util.Arrays.toString(Ceremony.places(p, order)));
+        java.util.List<String> jokes = Ceremony.jokes(p, order, new Random(1));
+        assertEquals(3, new java.util.HashSet<>(jokes).size());
     }
 }

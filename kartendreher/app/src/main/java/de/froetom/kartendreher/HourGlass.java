@@ -13,7 +13,7 @@ import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 
-/** Sanduhr zum Raten: läuft einmal je Lied, sobald die Musik zu hören ist. Danach ist nichts gesperrt, sie drängelt nur. */
+/** Sanduhr zum Raten: läuft einmal je Lied, sobald die Musik zu hören ist. Danach endet die Musik, gesperrt ist nichts. */
 final class HourGlass extends View {
     static final int[] CHOICES = {30, 60, 90, 0}; // Sekunden, 0 = aus
     private static final int READY = 0, RUNNING = 1, OVER = 2, STOPPED = 3;
@@ -22,6 +22,8 @@ final class HourGlass extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path glass = new Path();
     private final Runnable tick = this::tick;
+    Runnable onEnd = () -> { }; // Zeit ist um, auch wenn schon früher geraten wurde
+    private final Runnable end = () -> onEnd.run();
     private int seconds, state;
     private long begin;
 
@@ -44,6 +46,7 @@ final class HourGlass extends View {
 
     /** Neue Karte: Sand wieder oben. */
     void ready() {
+        removeCallbacks(end);
         set(READY);
     }
 
@@ -52,6 +55,7 @@ final class HourGlass extends View {
         if (state != READY || seconds == 0) return;
         begin = SystemClock.uptimeMillis();
         set(RUNNING);
+        postDelayed(end, seconds * 1000L);
         tick();
     }
 
@@ -95,6 +99,7 @@ final class HourGlass extends View {
 
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(tick);
+        removeCallbacks(end);
         super.onDetachedFromWindow();
     }
 

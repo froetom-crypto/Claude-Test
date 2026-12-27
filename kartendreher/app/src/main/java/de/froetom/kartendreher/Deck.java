@@ -3,6 +3,7 @@ package de.froetom.kartendreher;
 import android.content.SharedPreferences;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +15,7 @@ import java.util.function.ToIntFunction;
 
 /** Zufallskarten: alles gemischt oder ein Spiel mit beliebigen Erweiterungen. Gezogene Karten kommen erst wieder, wenn alle dran waren. */
 final class Deck {
-    static final String ALL = "alle", NONE = "keins";
+    static final String ALL = "alle", NONE = "keins", CARNIVAL = "karneval"; // Karneval: eigene Karten und passende aus anderen Ausgaben
     static final Map<String, String> GAMES = new LinkedHashMap<>(); // Kürzel im QR-Code → Name
     static final Map<String, String> EXTRAS = new LinkedHashMap<>();
     static {
@@ -24,6 +25,7 @@ final class Deck {
         GAMES.put("de-aaaa0080", "Wacken");
         GAMES.put("de-aaaa0040", "Celebration");
         GAMES.put("de-aaaa0007", "Schlagerparty");
+        GAMES.put(CARNIVAL, "Kölner Karneval");
         GAMES.put("de-aaaa0012", "Summer Party");
         GAMES.put("de-aaaa0015", "Guilty Pleasures");
         GAMES.put("de-aaaa0019", "Bingo");
@@ -39,6 +41,7 @@ final class Deck {
     ToIntFunction<String> year = key -> 0;
     /** Sehr bekannte Lieder, bei denen man die Zeit gut heraushört. */
     Set<String> easy = new HashSet<>();
+    Map<String, String> genres = new HashMap<>(); // Karte → Buchstaben, siehe Genre
 
     private static Filter filter(Party.Player p) {
         return p == null ? Filter.ALL : p.filter;
@@ -106,6 +109,7 @@ final class Deck {
 
     private boolean contains(String key) {
         String edition = key.substring(0, key.indexOf('/'));
+        if (CARNIVAL.equals(game) && Genre.match(genre(key), Genre.CARNIVAL)) return true;
         return edition.equals(game) || extras.contains(edition) || ALL.equals(game);
     }
 
@@ -153,6 +157,12 @@ final class Deck {
         return key == null ? draw(withSong, k -> false, p) : used(key);
     }
 
+    /** Selbst gescannt: kommt vorerst nicht noch einmal als Zufallslied. */
+    void seen(String key) {
+        queue.removeIf(n -> n.key.equals(key));
+        used(key);
+    }
+
     private String used(String key) {
         drawn.add(key);
         prefs.edit().putStringSet("drawn", new HashSet<>(drawn)).apply();
@@ -160,8 +170,13 @@ final class Deck {
     }
 
     private boolean allowed(String key, Filter f) {
-        // Die bekannten Hits kommen aus allen Ausgaben, sonst wären es zu wenige.
-        return (f.easy ? easy.contains(key) : contains(key)) && f.allows(year.applyAsInt(key));
+        // Bekannte Hits und eigene Musikrichtungen kommen aus allen Ausgaben, sonst wären es zu wenige.
+        return (f.easy ? easy.contains(key) : !f.genres.isEmpty() || contains(key))
+                && (f.genres.isEmpty() || Genre.match(genre(key), f.genres)) && f.allows(year.applyAsInt(key));
+    }
+
+    private String genre(String key) {
+        return genres.getOrDefault(key, "");
     }
 
     /** So viele Lieder lässt der Filter übrig. */

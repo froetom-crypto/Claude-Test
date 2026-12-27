@@ -23,8 +23,15 @@ final class Filter {
     final int gap;
     /** Nur sehr bekannte Lieder, bei denen man die Zeit gut heraushört (assets/kinder.json). */
     final boolean easy;
+    /** Buchstaben der gewünschten Musikrichtungen (Genre), leer = alle. */
+    final String genres;
 
     private Filter(String id, String label, String born, int from, int to, int gap, boolean easy) {
+        this(id, label, born, from, to, gap, easy, "");
+    }
+
+    private Filter(String id, String label, String born, int from, int to, int gap, boolean easy, String genres) {
+        this.genres = genres;
         this.id = id;
         this.label = label;
         this.born = born;
@@ -35,8 +42,18 @@ final class Filter {
     }
 
     static Filter own(int from, int to, int gap, boolean easy) {
-        if (from <= FIRST && to >= LAST && gap == 0 && !easy) return ALL;
-        return new Filter(from + "," + to + "," + gap + "," + (easy ? 1 : 0), "Eigener Filter", "", from, to, gap, easy);
+        return own(from, to, gap, easy, "");
+    }
+
+    static Filter own(int from, int to, int gap, boolean easy, String genres) {
+        if (from <= FIRST && to >= LAST && gap == 0 && !easy && genres.isEmpty()) return ALL;
+        return new Filter(from + "," + to + "," + gap + "," + (easy ? 1 : 0) + (genres.isEmpty() ? "" : "," + genres), "Eigener Filter", "", from, to, gap, easy, genres);
+    }
+
+    /** Dieselbe Auswahl mit anderen Musikrichtungen. */
+    Filter with(String wanted) {
+        if (wanted.equals(genres)) return this;
+        return own(from, to, gap, easy, wanted);
     }
 
     /** Gegenstück zu toString(); Unbekanntes heißt alle Lieder. */
@@ -44,7 +61,11 @@ final class Filter {
         for (Filter f : PRESETS) if (f.id.equals(id)) return f;
         String[] n = id.split(",");
         try {
-            if (n.length == 4) return own(Integer.parseInt(n[0]), Integer.parseInt(n[1]), Integer.parseInt(n[2]), n[3].equals("1"));
+            if (n.length == 4 || n.length == 5) {
+                StringBuilder genres = new StringBuilder(); // nur Bekanntes, in fester Reihenfolge
+                for (String g : Genre.NAMES.keySet()) if (n.length == 5 && n[4].contains(g)) genres.append(g);
+                return own(Integer.parseInt(n[0]), Integer.parseInt(n[1]), Integer.parseInt(n[2]), n[3].equals("1"), genres.toString());
+            }
         } catch (NumberFormatException e) {
             // unten
         }
@@ -66,7 +87,7 @@ final class Filter {
 
     /** Fürs Namensfeld, leer ohne Angabe. */
     String brief() {
-        return isOwn() ? from + "–" + to : this == BOOMER ? "Boomer" : this == ALL ? "" : label.replace("Generation ", "");
+        return !genres.isEmpty() ? Genre.brief(genres) : isOwn() ? from + "–" + to : this == BOOMER ? "Boomer" : this == ALL ? "" : label.replace("Generation ", "");
     }
 
     /** Für den Knopf. */

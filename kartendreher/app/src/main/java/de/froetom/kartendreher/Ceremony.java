@@ -37,85 +37,86 @@ final class Ceremony extends Dialog {
         return last < 0 ? r.nextInt(SHOWS) : (last + 1 + r.nextInt(SHOWS - 1)) % SHOWS;
     }
 
-    /** Reihenfolge: Wer gewonnen hat, dann wem am wenigsten Karten zum Ziel fehlen, bei Gleichstand nach Münzen. */
+    /** Reihenfolge: wem am wenigsten Karten zum Ziel fehlen (oder wer am weitesten drüber ist), bei Gleichstand nach Münzen. */
     static List<Integer> ranking(Party p) {
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < p.players.size(); i++) order.add(i);
-        order.sort((a, b) -> a == p.winner ? -1 : b == p.winner ? 1 : compare(p, a, b));
+        order.sort(p::compare);
         return order;
-    }
-
-    private static int compare(Party p, int a, int b) {
-        int missing = missing(p.players.get(a)) - missing(p.players.get(b));
-        return missing != 0 ? missing : p.players.get(b).coins - p.players.get(a).coins;
-    }
-
-    private static int missing(Party.Player p) {
-        return p.goal - p.years.size();
     }
 
     /** Platz je Stelle in ranking; Gleichstand teilt sich den Platz. */
     static int[] places(Party p, List<Integer> order) {
         int[] place = new int[order.size()];
-        for (int i = 0; i < place.length; i++) place[i] = i > 1 && compare(p, order.get(i - 1), order.get(i)) == 0 ? place[i - 1] : i + 1;
+        for (int i = 0; i < place.length; i++) place[i] = i > 0 && p.compare(order.get(i - 1), order.get(i)) == 0 ? place[i - 1] : i + 1;
         return place;
     }
 
-    /** Sonderpreise, die der Spielstand wirklich hergibt; bei Gleichstand entfällt der Preis. */
-    static List<String> prizes(Party p) {
-        List<String> out = new ArrayList<>();
-        int n = p.players.size();
-        int[] coins = new int[n], old = new int[n], young = new int[n], wide = new int[n];
-        for (int i = 0; i < n; i++) {
-            List<Integer> y = p.players.get(i).years;
-            coins[i] = p.players.get(i).coins;
-            old[i] = -y.get(0);
-            young[i] = y.get(y.size() - 1);
-            wide[i] = young[i] + old[i];
-        }
-        int i = best(coins);
-        if (i >= 0) out.add("Schatzkiste: " + p.players.get(i).name + ", noch " + PartyView.coins(coins[i]));
-        i = best(old);
-        if (i >= 0) out.add("Älteste Karte: " + p.players.get(i).name + ", " + -old[i]);
-        i = best(young);
-        if (i >= 0) out.add("Neueste Karte: " + p.players.get(i).name + ", " + young[i]);
-        i = best(wide);
-        if (i >= 0) out.add("Weiteste Zeitreise: " + p.players.get(i).name + ", " + wide[i] + " Jahre");
-        return out;
-    }
+    private static final String[] JOKES = {
+            "singt unter der Dusche zweistimmig", "tanzt wie eine Waschmaschine", "hat Musik im kleinen Zeh",
+            "summt noch bis Dienstag weiter", "kennt jeden Refrain, nur falsch", "klatscht immer auf die Eins",
+            "spielt Luftgitarre in Dur und Moll", "hatte die Antwort auf der Zunge", "wollte eigentlich nur Chips holen",
+            "verlangt eine Revanche mit Snacks", "hat heimlich mitgewippt", "ist reif für die Showtreppe",
+            "gibt gleich Autogramme", "hört das Gras in Stereo wachsen", "pfeift auf dem vorletzten Loch",
+            "war früher mal ein Ohrwurm", "tippt mit dem Bauchgefühl", "hat den Dreh raus, nur welchen?",
+            "sucht noch den Lautstärkeregler", "bekommt den Applaus auf Raten"};
 
-    private static int best(int[] v) {
-        int best = 0;
-        boolean shared = false;
-        for (int i = 1; i < v.length; i++) {
-            if (v[i] == v[best]) shared = true;
-            else if (v[i] > v[best]) {
-                best = i;
-                shared = false;
-            }
+    /** Zu jeder Person ein Spruch: gern einer, der zum Spielstand passt, und keiner doppelt. */
+    static List<String> jokes(Party p, List<Integer> order, Random r) {
+        List<String> pool = new ArrayList<>(java.util.Arrays.asList(JOKES)), out = new ArrayList<>();
+        java.util.Collections.shuffle(pool, r);
+        for (int rank = 0; rank < order.size(); rank++) {
+            Party.Player x = p.players.get(order.get(rank));
+            List<Integer> y = x.years;
+            int wide = y.get(y.size() - 1) - y.get(0), middle = y.get(y.size() / 2) / 10 * 10;
+            List<String> fits = new ArrayList<>();
+            if (wide >= 40) fits.add("reist " + wide + " Jahre ohne Zeitmaschine");
+            if (y.size() > 3 && wide <= 20) fits.add("wohnt noch in den " + (middle < 2000 ? middle % 100 : middle) + "ern");
+            if (y.size() > 3 && middle == 1960) fits.add("war bestimmt mal ein Hippie");
+            if (y.size() > 3 && middle == 1970) fits.add("tanzt heimlich in Schlaghosen");
+            if (y.size() > 3 && middle == 1980) fits.add("riecht noch nach Haarspray");
+            if (y.size() > 3 && middle == 1990) fits.add("spult Kassetten mit dem Bleistift");
+            if (y.size() > 3 && middle >= 2000) fits.add("vermisst den alten Klingelton");
+            if (x.coins == 0) fits.add("ist pleite, aber glücklich");
+            if (x.coins >= 4) fits.add("hortet Münzen wie ein Drache");
+            if (y.size() == 1) fits.add("hat die Startkarte gut gehütet");
+            if (rank == 0) fits.add("kommt jetzt nicht mehr durch die Tür");
+            if (rank > 1 && rank == order.size() - 1) fits.add("hat allen höflich den Vortritt gelassen");
+            fits.removeAll(out);
+            out.add(!fits.isEmpty() && r.nextInt(3) > 0 ? fits.get(r.nextInt(fits.size())) : pool.remove(0));
         }
-        return shared ? -1 : best;
+        return out;
     }
 
     final int show;
 
-    Ceremony(Context c, Party party, SharedPreferences prefs, Runnable again) {
+    Ceremony(Context c, Party party, SharedPreferences prefs, Runnable again, Runnable goOn) {
         super(c, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
         Random random = new Random();
-        show = next(prefs.getInt("ceremony", -1), random);
+        int next = next(prefs.getInt("ceremony", -1), random);
+        // Rampenlicht zeigt nur auf eine Person
+        while (next == SPOT && party.winners().contains(" & ")) next = next(prefs.getInt("ceremony", -1), random);
+        show = next;
         prefs.edit().putInt("ceremony", show).apply();
         FrameLayout root = new FrameLayout(c);
-        List<String> prizes = prizes(party);
-        Stage stage = new Stage(c, party, show, random.nextInt(FINALES), prizes.isEmpty() ? "" : prizes.get(random.nextInt(prizes.size())));
+        Stage stage = new Stage(c, party, show, random.nextInt(FINALES), random);
         root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout row = new LinearLayout(c);
         int pad = Math.round(12 * c.getResources().getDisplayMetrics().density);
         row.setPadding(pad, 0, pad, pad);
-        row.addView(button("Schließen", 0, SongCard.CYAN, Color.WHITE, () -> { }), new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(button("Weiterspielen", 0, SongCard.LIME, Color.WHITE, goOn), new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(0, -2, 1);
         gap.setMarginStart(pad);
         row.addView(button("Neue Partie", SongCard.YELLOW, SongCard.PINK, SongCard.NIGHT, again), gap);
         root.addView(row, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        Button close = button("✕", 0, SongCard.CYAN, Color.WHITE, () -> { });
+        close.setContentDescription("Siegerehrung schließen");
+        close.setPadding(0, 0, 0, 0);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(pad * 14 / 3, pad * 14 / 3, Gravity.TOP | Gravity.END);
+        close.setMinHeight(0);
+        close.setMinWidth(0);
+        corner.setMargins(0, pad * 2 / 3, pad * 2 / 3, 0);
+        root.addView(close, corner);
         root.setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN);
         setContentView(root);
         getWindow().setLayout(-1, -1);
@@ -142,24 +143,27 @@ final class Ceremony extends Dialog {
         private final List<Integer> order;
         private final int[] places;
         private final int show, finale;
-        private final String prize;
+        private final List<String> jokes;
+        private final String won; // eine Person oder mehrere
         private final float d = getResources().getDisplayMetrics().density;
         private long start = SystemClock.uptimeMillis();
         private int cue = -1; // letzter gespielter Ton, damit jeder nur einmal kommt
         private Shader night;
 
-        Stage(Context c, Party party, int show, int finale, String prize) {
+        Stage(Context c, Party party, int show, int finale, Random random) {
             super(c);
             this.party = party;
             this.show = show;
             this.finale = finale;
-            this.prize = prize;
             order = ranking(party);
+            jokes = jokes(party, order, random);
+            won = party.winners();
             places = places(party, order);
             paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
             StringBuilder s = new StringBuilder("Siegerehrung.");
             for (int i = 0; i < places.length; i++) s.append(" Platz ").append(places[i]).append(": ").append(name(i)).append(", ").append(cards(i)).append('.');
-            setContentDescription(s + (prize.isEmpty() ? "" : " " + prize));
+            for (int i = 0; i < places.length; i++) s.append(' ').append(name(i)).append(' ').append(jokes.get(i)).append('.');
+            setContentDescription(s);
             if (!ValueAnimator.areAnimatorsEnabled()) start -= SHOW + 3 * STEP + FINALE;
             setOnClickListener(v -> { // Antippen überspringt die Show
                 if (SystemClock.uptimeMillis() - start < SHOW) start = SystemClock.uptimeMillis() - SHOW;
@@ -268,7 +272,7 @@ final class Ceremony extends Dialog {
             for (int rank = 0; rank < n; rank++) {
                 int who = order.get(rank); // Bahnen in Sitzreihenfolge, sonst verrät die Bahn den Platz
                 float y = top + lane * (who + 0.62f), run = Math.min(1, u / 0.92f);
-                float goal = rank == 0 ? 1 : 0.92f - 0.07f * places[rank];
+                float goal = places[rank] == 1 ? 1 : 0.92f - 0.07f * places[rank];
                 float wobble = (float) (Math.sin(Math.PI * run) * Math.sin(run * 8 + who * 2.1) * 0.16);
                 float x = from + (to - from) * Math.max(0, Math.min(1, goal * run + wobble));
                 paint.setColor(0x33FFFFFF);
@@ -325,7 +329,7 @@ final class Ceremony extends Dialog {
             g.drawRoundRect(x - half * 0.88f, card, x + half * 0.88f, card + tall * 1.6f, 10 * d, 10 * d, paint);
             if (out > 0) {
                 text(g, "Platz 1", x, card + tall * 0.4f, Math.min(20 * d, tall * 0.2f), half * 1.6f, 0xFFC2185B);
-                text(g, name(0), x, card + tall * 0.95f, Math.min(44 * d, tall * 0.45f), half * 1.6f, SongCard.NIGHT);
+                text(g, won, x, card + tall * 0.95f, Math.min(44 * d, tall * 0.45f), half * 1.6f, SongCard.NIGHT);
             }
             paint.setColor(SongCard.YELLOW); // Vorderseite verdeckt den Rest der Karte
             path.rewind();
@@ -362,12 +366,18 @@ final class Ceremony extends Dialog {
             // Quer steht das Treppchen rechts und der Text links daneben
             boolean wide = GameLayout.wide((int) w, (int) h);
             float mid = wide ? w * 0.7f : w / 2, room = wide ? w * 0.42f : w, words = wide ? w * 0.22f : w / 2;
-            float base = wide ? h - 76 * d : h - 96 * d - Math.max(0, order.size() - 3) * 28 * d - (prize.isEmpty() ? 0 : 40 * d);
+            // Zu jeder Person ein Spruch: mit Platz in zwei Zeilen, sonst in einer
+            float area = wide ? h * 0.7f - 76 * d - 30 * d : h * 0.27f;
+            boolean two = area >= order.size() * 50 * d;
+            float line = two ? 50 * d : Math.min(28 * d, area / order.size());
+            float base = wide ? h - 76 * d : h - 96 * d - 12 * d - order.size() * line;
             float block = Math.min(Math.min(w * (wide ? 0.17f : 0.3f), 150 * d), h * 0.27f), unit = Math.min(h * 0.11f, 110 * d), r = block * 0.3f;
+            if (!wide) unit = Math.min(unit, (base - h * 0.12f - 3 * r - 66 * d) / 3); // Platz für die Überschrift
             for (int rank = n - 1; rank >= 0; rank--) {
                 float up = clamp((t - (n - 1 - rank) * STEP) / 600f);
                 if (up == 0) continue;
-                sound(200 + n - rank, rank == 0 ? ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD : ToneGenerator.TONE_PROP_BEEP2, rank == 0 ? 700 : 250);
+                boolean first = places[rank] == 1;
+                sound(200 + n - rank, first ? ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD : ToneGenerator.TONE_PROP_BEEP2, first ? 700 : 250);
                 up = 1 + 2.7f * (float) Math.pow(up - 1, 3) + 1.7f * (float) Math.pow(up - 1, 2); // leichtes Überschwingen
                 float x = mid + (rank == 0 ? 0 : rank == 1 ? -1 : 1) * (block + 4 * d);
                 float tall = unit * (places[rank] == 1 ? 3 : places[rank] == 2 ? 2.1f : 1.4f) * up, top = base - tall;
@@ -376,20 +386,25 @@ final class Ceremony extends Dialog {
                 paint.setColor(0x33000000); // Schattenseite
                 g.drawRect(x + block * 0.36f, top + 10 * d, x + block / 2, base, paint);
                 text(g, String.valueOf(places[rank]), x, top + Math.min(tall, unit * 0.95f), unit * 0.8f, block, SongCard.NIGHT);
-                float jump = rank == 0 && t > n * STEP && t < 3 * STEP + FINALE ? Math.abs((float) Math.sin(t / 220.0)) * 12 * d : 0;
+                float jump = first && t > n * STEP && t < 3 * STEP + FINALE ? Math.abs((float) Math.sin(t / 220.0)) * 12 * d : 0;
                 float y = top - r - 4 * d - jump;
-                text(g, cards(rank), x, y - r - (rank == 0 ? r * 0.8f : 8 * d), 15 * d, block, Color.WHITE);
-                text(g, name(rank), x, y - r - (rank == 0 ? r * 0.8f : 8 * d) - 20 * d, rank == 0 ? 26 * d : 20 * d, block, color(rank));
+                text(g, cards(rank), x, y - r - (first ? r * 0.8f : 8 * d), 15 * d, block, Color.WHITE);
+                text(g, name(rank), x, y - r - (first ? r * 0.8f : 8 * d) - 20 * d, first ? 26 * d : 20 * d, block, color(rank));
                 disc(g, x, y, r, rank, 0);
-                if (rank == 0) crown(g, x, y - r * 0.85f, r);
+                if (first) crown(g, x, y - r * 0.85f, r);
             }
             paint.setColor(SongCard.NIGHT);
             g.drawRect(0, base, w, h, paint);
             if (t < n * STEP) return;
-            text(g, name(0) + " gewinnt!", words, h * (wide ? 0.3f : 0.12f), 42 * d, room, SongCard.YELLOW);
-            float y = wide ? h * 0.3f + 44 * d : base + 26 * d;
-            for (int i = 3; i < order.size(); i++, y += 28 * d) text(g, places[i] + ". " + name(i) + ", " + cards(i), words, y, 18 * d, room, Color.WHITE);
-            if (!prize.isEmpty()) text(g, prize, words, y + 4 * d, 18 * d, room, SongCard.CYAN);
+            text(g, won + (won.contains(" & ") ? " gewinnen!" : " gewinnt!"), words, h * (wide ? 0.24f : 0.12f), 42 * d, wide ? room : room - 72 * d, SongCard.YELLOW);
+            float y = (wide ? h * 0.24f + 14 * d : base + 6 * d) + (two ? 22 * d : line * 0.75f);
+            for (int i = 0; i < order.size(); i++, y += line) {
+                String who = i < 3 ? name(i) : places[i] + ". " + name(i) + " (" + cards(i) + ")";
+                if (two) {
+                    text(g, who, words, y, 19 * d, room, color(i));
+                    text(g, jokes.get(i), words, y + 20 * d, 16 * d, room, Color.WHITE);
+                } else pair(g, i < 3 ? who : places[i] + ". " + name(i), " " + jokes.get(i), words, y, Math.min(17 * d, line * 0.7f), room, color(i));
+            }
             finale(g, w, h, t - n * STEP);
         }
 
@@ -478,6 +493,19 @@ final class Ceremony extends Dialog {
             if (width > max) paint.setTextSize(size * max / width);
             paint.setColor(color);
             g.drawText(s, x, y, paint);
+        }
+
+        /** Name in der eigenen Farbe, dahinter der Spruch. */
+        private void pair(Canvas g, String name, String joke, float x, float y, float size, float room, int color) {
+            paint.setTextSize(size);
+            float max = room - 24 * d, width = paint.measureText(name + joke);
+            if (width > max) paint.setTextSize(size * max / width);
+            float left = x - paint.measureText(name + joke) / 2;
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setColor(color);
+            g.drawText(name, left, y, paint);
+            paint.setColor(Color.WHITE);
+            g.drawText(joke, left + paint.measureText(name), y, paint);
         }
 
         private static float clamp(float v) {

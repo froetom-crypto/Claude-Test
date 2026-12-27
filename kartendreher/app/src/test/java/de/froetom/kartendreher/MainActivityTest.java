@@ -263,11 +263,8 @@ public class MainActivityTest {
         shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
         assertEquals(MainActivity.class.getName(), shadowOf(a).getNextStartedActivity().getComponent().getClassName());
-        assertTrue("Vorhang bleibt, solange Deezer vorn ist", a.curtain != null);
-        assertEquals(null, find(a.curtain, TextView.class, "Clash"));
         c.resume();
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
-        assertEquals(null, a.curtain);
         View root = a.getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "Song läuft") != null);
         assertTrue(find(root, TextView.class, "Pause").isEnabled());
@@ -329,7 +326,7 @@ public class MainActivityTest {
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "Deezer-App gewählt") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
-        assertEquals(View.VISIBLE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
+        assertEquals(View.VISIBLE, find(root, TextView.class, "Zurückkommen erlauben").getVisibility());
     }
 
     @Test public void startetDerSongNichtLaeuftDieHoerprobe() throws Exception {
@@ -405,7 +402,7 @@ public class MainActivityTest {
         deck.choose(Deck.ALL, java.util.Collections.emptySet());
         java.util.Set<String> editions = new java.util.HashSet<>();
         for (int i = 0; i < 2000; i++) editions.add(deck.draw(songs, k -> false).split("/")[0]);
-        assertEquals(12, editions.size());
+        assertEquals(13, editions.size());
     }
 
     @Test public void zufallsknopfSpieltVerdecktUndAuswahlWirdGemerkt() {
@@ -491,7 +488,7 @@ public class MainActivityTest {
         find(names, android.widget.EditText.class, "").setText("Anna");
         find(((ViewGroup) find(names, android.widget.EditText.class, "Anna").getParent().getParent()).getChildAt(1), android.widget.EditText.class, "").setText("Ben");
         dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
-        assertFalse(find(root, TextView.class, "Karte scannen").isShown());
+        assertFalse(find(root, TextView.class, "Zufallskarte").isShown());
         assertTrue(find(root, TextView.class, "Anna ist dran") != null);
         tap(root, "Lied abspielen");
         assertTrue(find(root, TextView.class, "Song läuft") != null);
@@ -554,7 +551,7 @@ public class MainActivityTest {
         assertTrue(find(a.getWindow().getDecorView(), TextView.class, "spielt im Hintergrund nicht weiter") != null);
     }
 
-    @Test public void ganzerSongLaeuftWeiterBisZumNaechstenLied() throws Exception {
+    @Test public void musikStopptMitDerSanduhr() throws Exception {
         Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1980, 1990));
         p.song("de-aaaa0054/500", 1982);
         p.place(1);
@@ -562,15 +559,19 @@ public class MainActivityTest {
         RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
         MainActivity a = deezerRunning(new Intent());
         View root = a.getWindow().getDecorView();
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(60));
-        assertTrue("läuft auch nach einer Minute", find(root, TextView.class, "Song läuft") != null);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(20));
+        assertTrue("läuft noch", find(root, TextView.class, "Song läuft") != null);
+        assertTrue(shadowOf(a.getSystemService(AudioManager.class)).getDispatchedMediaKeyEvents().isEmpty());
         View party = find(root, PartyView.class, null);
         tap(party, "Auflösen");
         tap(party, "Weiter: Ben");
         assertFalse("Karte wieder verdeckt", find(root, SongCard.class, null).open());
         assertTrue(find(root, TextView.class, "Song läuft") != null);
         assertTrue(find(root, android.widget.Button.class, "Pause").isShown());
-        assertTrue("nicht von selbst pausiert", shadowOf(a.getSystemService(AudioManager.class)).getDispatchedMediaKeyEvents().isEmpty());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(15));
+        assertEquals("nach der Sanduhr ist Schluss, auch wenn längst aufgelöst ist", android.view.KeyEvent.KEYCODE_MEDIA_PAUSE,
+                shadowOf(a.getSystemService(AudioManager.class)).getDispatchedMediaKeyEvents().get(0).getKeyCode());
+        assertTrue("wer die Taste überhört, verliert den Ton", shadowOf(a.getSystemService(AudioManager.class)).getLastAudioFocusRequest() != null);
     }
 
     @Test public void spotifyWirdErklaertUndDerDienstBleibt() {
@@ -788,7 +789,6 @@ public class MainActivityTest {
         MainActivity a = open("https://www.hitstergame.com/de/aaaa0019/00124");
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
         assertEquals(null, shadowOf(a).getNextStartedActivity());
-        assertEquals(null, a.curtain);
         assertTrue(find(a.getWindow().getDecorView(), TextView.class, "fehlt der Link") != null);
     }
 
@@ -939,12 +939,12 @@ public class MainActivityTest {
     }
 
     @Test public void siegerehrungKommtMitTreppchenUndImmerAnders() {
-        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben", "Cem", "Dana"), java.util.Arrays.asList(1950, 1990, 1970, 1971));
-        for (int i = 0; i < 8; i++) p.players.get(1).add(1991 + i);
-        p.players.get(2).add(2000);
-        p.players.get(3).add(2001);
-        p.turn = 1;
-        p.players.get(1).coins = 3;
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Cem", "Dana", "Ben"), java.util.Arrays.asList(1950, 1970, 1971, 1990));
+        for (int i = 0; i < 8; i++) p.players.get(3).add(1991 + i);
+        p.players.get(1).add(2000);
+        p.players.get(2).add(2001);
+        p.turn = 3; // am Ende der Runde
+        p.players.get(3).coins = 3;
         RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         tap(root, "Partie fortsetzen");
@@ -961,14 +961,79 @@ public class MainActivityTest {
             seen.add(last = c.show);
             View stage = ((ViewGroup) ((ViewGroup) c.getWindow().getDecorView().findViewById(android.R.id.content)).getChildAt(0)).getChildAt(0);
             String said = stage.getContentDescription().toString();
+            for (String n : new String[] {" Anna ", " Ben ", " Cem ", " Dana "}) assertTrue(said, said.contains(n)); // zu jeder Person ein Spruch
             assertTrue(said, said.startsWith("Siegerehrung. Platz 1: Ben, 10 Karten. Platz 2: Cem, 2 Karten. Platz 2: Dana, 2 Karten. Platz 4: Anna, 1 Karte."));
-            tap(c.getWindow().getDecorView(), "Schließen");
+            tap(c.getWindow().getDecorView(), "✕");
             assertFalse(c.isShowing());
             tap(view, "noch einmal");
         }
         assertEquals(Ceremony.SHOWS, seen.size());
         tap(org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView(), "Neue Partie");
         assertFalse(view.isShown());
+    }
+
+    @Test public void nachDerSiegerehrungGehtEsWeiter() {
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1950, 1990));
+        for (int i = 0; i < 9; i++) p.players.get(1).add(1991 + i);
+        p.turn = 1;
+        p.phase = Party.Phase.RESULT;
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        View view = find(root, PartyView.class, null);
+        tap(view, "Zur Siegerehrung");
+        tap(topDialog(), "Weiterspielen");
+        assertTrue(find(view, TextView.class, "Anna ist dran") != null);
+        assertTrue(find(view, TextView.class, "10/15 Karten") != null);
+    }
+
+    @Test public void inDerPartieLaesstSichEineKarteScannen() throws Exception {
+        fakeClips();
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Ben"), java.util.Arrays.asList(1950, 1990));
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class).setup();
+        View root = c.get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        View view = find(root, PartyView.class, null);
+        tap(view, "Karte scannen");
+        assertEquals(ScanActivity.class.getName(), shadowOf(c.get()).getNextStartedActivity().getComponent().getClassName());
+        c.newIntent(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/00276")));
+        wait(1);
+        assertTrue(view.isShown());
+        assertTrue(find(view, TextView.class, "Wo gehört das Lied hin") != null);
+        assertTrue(find(view, TextView.class, "Andere Karte scannen (1 Münze)") != null);
+        Party saved = Party.load(RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).getString("party", ""));
+        assertEquals("de/276", saved.card);
+        assertEquals(Party.START_COINS, saved.players.get(0).coins);
+        assertFalse("nichts verraten", find(root, SongCard.class, null).open());
+    }
+
+    @Test public void musikrichtungenGeltenFuerAlleAusgaben() throws Exception {
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        org.json.JSONObject genres = new org.json.JSONObject(read("genres.json"));
+        java.util.Set<String> all = new java.util.HashSet<>();
+        for (JSONArray s : songsOf("lieder.json")) all.add(s.getString(0) + "/" + s.getInt(1));
+        Deck deck = new Deck(a.getSharedPreferences("app", Context.MODE_PRIVATE));
+        for (String k : all) deck.genres.put(k, genres.getString(k)); // jede Karte mit Lied hat eine Richtung
+        for (String g : Genre.NAMES.keySet()) assertTrue(g, deck.count(all, Filter.ALL.with(g)) >= 40);
+        Filter two = Filter.of(Filter.ALL.with("MV").toString());
+        assertEquals("Hard Rock & Metal +1", two.brief());
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < 200; i++) {
+            String key = deck.draw(all, k -> false, person(two));
+            assertTrue(key, Genre.match(deck.genres.get(key), "MV"));
+            seen.add(key.split("/")[0]);
+        }
+        assertTrue("" + seen, seen.size() > 3);
+        assertEquals(Filter.ALL, two.with(""));
+        assertEquals(67, deck.count(all, Filter.ALL.with(Genre.CARNIVAL)));
+        deck.choose(Deck.CARNIVAL, java.util.Collections.emptySet());
+        assertEquals("Kölner Karneval", deck.label());
+        assertEquals(67, deck.count(all, Filter.ALL));
     }
 
     @Test public void aufloesungZeigtRichtigFalschOderVeto() {
@@ -1295,7 +1360,7 @@ public class MainActivityTest {
 
     @Test public void jedeStoerungNenntGrundUndLoesung() {
         for (Trouble t : new Trouble[] {Trouble.offline(), Trouble.noCode(), Trouble.unknownCard(1, "x"), Trouble.noClip(), Trouble.clipFailed(), Trouble.noCamera(),
-                Trouble.noCurtain(), Trouble.noLink(Service.YTMUSIC), Trouble.notStarted(Service.YTMUSIC), Trouble.silent(Service.DEEZER), Trouble.qobuzLogin(),
+                Trouble.noReturn(), Trouble.noLink(Service.YTMUSIC), Trouble.notStarted(Service.YTMUSIC), Trouble.silent(Service.DEEZER), Trouble.qobuzLogin(),
                 Trouble.qobuzMissing(), Trouble.qobuzFailed(), Trouble.qobuzSilent(), Trouble.mute(), Trouble.noStore("Tidal-App")}) {
             assertFalse(t.brief.isEmpty() || t.why.isEmpty() || t.fix.isEmpty());
         }

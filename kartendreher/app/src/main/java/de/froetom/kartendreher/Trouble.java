@@ -58,8 +58,8 @@ final class Trouble {
                 "Komm zurück und scanne noch einmal.");
     }
 
-    static Trouble noCurtain() {
-        return new Trouble("Es fehlt noch eine Erlaubnis.", "Beim Starten öffnet sich kurz die Musik-App. Ohne die Erlaubnis „Über anderen Apps einblenden“ wäre dort der Titel zu sehen.",
+    static Trouble noReturn() {
+        return new Trouble("Es fehlt noch eine Erlaubnis.", "Beim Starten öffnet sich kurz die Musik-App. Ohne die Erlaubnis „Über anderen Apps einblenden“ kommt der Kartendreher danach nicht von selbst zurück.",
                 "Tippe unten auf „Erlauben“.", "Schalte den Schalter für den Kartendreher ein.", "Komm zurück und scanne die Karte neu.");
     }
 

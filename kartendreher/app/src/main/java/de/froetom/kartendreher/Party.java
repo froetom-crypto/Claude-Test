@@ -11,14 +11,14 @@ import java.util.Map;
 
 /** Partie ohne echte Karten: Zeitreihen, Münzen und Veto. Nur Regeln und Spielstand, keine Oberfläche. */
 final class Party {
-    static final int GOAL = 10, LEAST_GOAL = 3, MOST_GOAL = 15, START_COINS = 2, MAX_COINS = 5, CARD_PRICE = 3;
+    static final int GOAL = 10, LEAST_GOAL = 3, MOST_GOAL = 15, START_COINS = 2, MAX_COINS = 5, CARD_PRICE = 3, MORE = 5;
 
     enum Phase {
         /** Wer dran ist, kann ein Lied ziehen. */ TURN,
         /** Lied läuft, Stelle wählen. */ PLACE,
         /** Andere dürfen mit einer Münze widersprechen. */ VETO,
         /** Jahr aufgedeckt. */ RESULT,
-        /** Jemand hat genug Karten. */ OVER
+        /** Jemand hat genug Karten und die Runde ist zu Ende. */ OVER
     }
 
     static final class Player {
@@ -167,7 +167,59 @@ final class Party {
         current().coins -= CARD_PRICE;
         current().add(year);
         winner = turn;
-        if (current().done()) phase = Phase.OVER;
+        // Wer die Runde beendet und nicht vorn liegt, darf danach noch das eigene Lied spielen.
+        if (roundEnds() && anyDone() && leader() == turn) finish();
+    }
+
+    /** Alle waren in dieser Runde gleich oft dran, wenn die letzte Person fertig ist. */
+    private boolean roundEnds() {
+        return turn == players.size() - 1;
+    }
+
+    boolean anyDone() {
+        for (Player p : players) if (p.done()) return true;
+        return false;
+    }
+
+    /** Geht es nach dieser Karte zur Siegerehrung? */
+    boolean ends() {
+        return roundEnds() && anyDone();
+    }
+
+    /** Wem am wenigsten Karten fehlen, bei Gleichstand nach Münzen. */
+    int compare(int a, int b) {
+        Player x = players.get(a), y = players.get(b);
+        int missing = (x.goal - x.years.size()) - (y.goal - y.years.size());
+        return missing != 0 ? missing : y.coins - x.coins;
+    }
+
+    private int leader() {
+        int best = 0;
+        for (int i = 1; i < players.size(); i++) if (compare(i, best) < 0) best = i;
+        return best;
+    }
+
+    /** Alle, die gewonnen haben: mehrere bei gleich vielen Karten und Münzen. */
+    String winners() {
+        StringBuilder s = new StringBuilder();
+        int best = leader(), n = 0;
+        for (int i = 0; i < players.size(); i++) if (compare(i, best) == 0) n++;
+        for (int i = 0, k = 0; i < players.size(); i++) if (compare(i, best) == 0) s.append(k++ == 0 ? "" : k == n ? " & " : ", ").append(players.get(i).name);
+        return s.toString();
+    }
+
+    private void finish() {
+        winner = leader();
+        phase = Phase.OVER;
+    }
+
+    /** Nach der Siegerehrung mit denselben Karten weiter: Alle brauchen fünf mehr. */
+    void goOn() {
+        if (phase != Phase.OVER) return;
+        do for (Player p : players) p.goal += MORE; while (anyDone());
+        winner = -1;
+        turn = 0;
+        phase = Phase.TURN;
     }
 
     void next() {
@@ -175,8 +227,8 @@ final class Party {
         card = "";
         slot = -1;
         vetoes.clear();
-        if (winner >= 0 && players.get(winner).done()) {
-            phase = Phase.OVER;
+        if (ends()) {
+            finish();
             return;
         }
         turn = (turn + 1) % players.size();

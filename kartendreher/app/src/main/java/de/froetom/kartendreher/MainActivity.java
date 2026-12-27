@@ -126,8 +126,6 @@ public class MainActivity extends ComponentActivity {
     private Button solve;
     private long scannedAt;
     private AudioManager audio;
-    View curtain; // Vorhang über der fremden Musik-App
-    private TextView curtainText;
     private SongCard songCard;
     private GameLayout game;
     private LinearLayout news, music;
@@ -148,6 +146,8 @@ public class MainActivity extends ComponentActivity {
 
     private final ActivityResultLauncher<ScanOptions> scanner =
             registerForActivityResult(new ScanContract(), r -> {
+                // Bei Speichermangel wurde die App hinter der Kamera neu gestartet: zurück in die Partie
+                if (prefs().getBoolean("scanParty", false) && !partyMode && party != null) enterParty();
                 if (r.getContents() != null) onScanned(r.getContents());
                 else if (r.getOriginalIntent() != null && r.getOriginalIntent().getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false)) {
                     trouble(Trouble.noCamera().with("Einstellungen", () -> launch(appSettings(getPackageName()))));
@@ -198,6 +198,11 @@ public class MainActivity extends ComponentActivity {
         deck = new Deck(getSharedPreferences("app", MODE_PRIVATE));
         try {
             for (Iterator<String> i = new JSONObject(asset("kinder.json")).keys(); i.hasNext(); ) deck.easy.add(i.next());
+            JSONObject genres = new JSONObject(asset("genres.json"));
+            for (Iterator<String> i = genres.keys(); i.hasNext(); ) {
+                String key = i.next();
+                deck.genres.put(key, genres.getString(key));
+            }
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -289,7 +294,7 @@ public class MainActivity extends ComponentActivity {
     private void openCard(Intent intent) {
         if (!Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getDataString() == null) return;
         showGame(true);
-        if (partyMode) leaveParty();
+        if (partyMode && party.phase != Party.Phase.TURN) leaveParty();
         onScanned(intent.getDataString());
     }
 
@@ -360,7 +365,7 @@ public class MainActivity extends ComponentActivity {
     private View gameSide() {
         LinearLayout stage = column(), box = column();
         stage.setClipChildren(false); // das Siegel ragt über die Karte hinaus
-        partyView = new PartyView(this, new PartyHost());
+        partyView = new PartyView(this, partyHost);
         game = new GameLayout(this, stage, partyView.line, box);
         game.setBackground(new NeonBackground());
         game.setClickable(true); // Berührungen nicht an den Webplayer durchlassen
@@ -370,6 +375,7 @@ public class MainActivity extends ComponentActivity {
         status.setPadding(0, dp(16), 0, dp(16));
         glass = new HourGlass(this, prefs().getInt("glass", HourGlass.CHOICES[0]));
         glass.setOnClickListener(v -> askGlass());
+        glass.onEnd = this::timeUp;
         news = new LinearLayout(this);
         news.setGravity(Gravity.CENTER_VERTICAL);
         news.addView(glass, new LinearLayout.LayoutParams(dp(96), dp(64)));
@@ -377,11 +383,11 @@ public class MainActivity extends ComponentActivity {
         stage.addView(news, new LinearLayout.LayoutParams(-1, -2));
         // Ohne die Erlaubnis würde die Karte erkannt, aber kein Song starten
         Button scan = button("Karte scannen", v -> {
-            if (missingSteps() > 0) askForCurtain();
+            if (missingSteps() > 0) askToReturn();
             else scan();
         });
         Button random = button("Zufallskarte", v -> {
-            if (missingSteps() > 0) askForCurtain();
+            if (missingSteps() > 0) askToReturn();
             else drawCard();
         });
         style(random, Color.TRANSPARENT, SongCard.YELLOW, TEXT);
@@ -414,7 +420,11 @@ public class MainActivity extends ComponentActivity {
             } else if (service == Service.QOBUZ_WEB) js("window.__kd && __kd." + (playing ? "pause()" : "resume()"), null);
             else {
                 handler.removeCallbacks(checkBackground); // selbst pausiert ist kein Ausfall
-                mediaKey(playing ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY);
+                if (playing) hush();
+                else {
+                    handler.removeCallbacks(insist);
+                    mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY);
+                }
             }
         });
         reveal = button("Auflösen", v -> showSolution(!songCard.open()));
@@ -461,7 +471,7 @@ public class MainActivity extends ComponentActivity {
         bottom.addView(button("Anleitung", v -> askHelp()), new LinearLayout.LayoutParams(-2, -2));
         box.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
-        setup = button("Titel verdecken erlauben", v -> askForCurtain());
+        setup = button("Zurückkommen erlauben", v -> askToReturn());
         soloViews = new View[] {scan, randomRow, partyRow, bottom};
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         arrange(getResources().getConfiguration());
@@ -470,18 +480,27 @@ public class MainActivity extends ComponentActivity {
 
     // ---------- Partie mit Punkten ----------
 
+    private final PartyHost partyHost = new PartyHost();
+
     private final class PartyHost implements PartyView.Host {
         @Override public boolean drawSong() {
             if (missingSteps() > 0) {
-                askForCurtain();
+                askToReturn();
                 return false;
             }
+            prefs().edit().putBoolean("scanned", false).apply();
             drawCard();
             party.song(card.optString(0) + "/" + card.optInt(1), card.optInt(4));
             show(reveal, false);
             return true;
         }
 
+        @Override public void scan() {
+            if (missingSteps() > 0) askToReturn();
+            else MainActivity.this.scan();
+        }
+
+        @Override public boolean scanned() { return prefs().getBoolean("scanned", false); }
         @Override public int drawYear() { return cards.get(deck.drawSilent(songs.keySet(), party.current())).optInt(4); }
         @Override public boolean songBroken() { return songBroken; }
         @Override public void flipCard(boolean open) {
@@ -530,8 +549,20 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void openParty() {
-        if (party == null || party.phase == Party.Phase.OVER) {
+        if (party == null) {
             askPlayers();
+            return;
+        }
+        if (party.phase == Party.Phase.OVER) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Eure letzte Partie ist zu Ende")
+                    .setMessage("Ihr könnt mit denselben Karten weiterspielen: Alle brauchen dann fünf Karten mehr zum Sieg.")
+                    .setPositiveButton("Neue Partie", (d, w) -> askPlayers())
+                    .setNegativeButton("Weiterspielen", (d, w) -> {
+                        party.goOn();
+                        enterParty();
+                    })
+                    .show();
             return;
         }
         new AlertDialog.Builder(this)
@@ -562,7 +593,7 @@ public class MainActivity extends ComponentActivity {
         TextView info = text(16);
         info.setGravity(Gravity.START);
         info.setPadding(0, dp(8), 0, dp(8));
-        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat (oder so viele, wie im Profil steht), gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Tippe neben dem Namen auf „Profil“. Dort wählst du die Generation oder stellst selbst ein, welche Lieder kommen und wie viele Karten zum Sieg reichen.");
+        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer dran ist, spielt ein Zufallslied ab oder scannt eine eigene Karte. Wer zuerst zehn Karten hat (oder so viele, wie im Profil steht), gewinnt. Die Runde wird noch zu Ende gespielt, damit alle gleich oft dran waren und nachziehen können. Danach könnt ihr aufhören oder weiterspielen. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Tippe neben dem Namen auf „Profil“. Dort wählst du Musikrichtungen und Generation oder stellst selbst ein, welche Lieder kommen und wie viele Karten zum Sieg reichen.");
         Button hits = button("♫ Lieder: " + deck.shortLabel(), null);
         hits.setOnClickListener(v -> askEdition(() -> hits.setText("♫ Lieder: " + deck.shortLabel())));
         style(hits, Color.TRANSPARENT, SongCard.LIME, TEXT);
@@ -665,6 +696,9 @@ public class MainActivity extends ComponentActivity {
         Button generation = button("", null);
         style(generation, Color.TRANSPARENT, SongCard.VIOLET, TEXT);
         box.addView(generation, new LinearLayout.LayoutParams(-1, -2));
+        Button genre = button("", null);
+        style(genre, Color.TRANSPARENT, SongCard.LIME, TEXT);
+        box.addView(genre, new LinearLayout.LayoutParams(-1, -2));
         int steps = (Filter.LAST - Filter.FIRST) / Filter.STEP;
         SeekBar from = slider(box, fromText, steps, 0), to = slider(box, toText, steps, steps), gap = slider(box, gapText, Filter.MOST_GAP, 0);
         CheckBox easy = new CheckBox(this);
@@ -689,6 +723,7 @@ public class MainActivity extends ComponentActivity {
             Filter f = chosen[0];
             goalText.setText("Karten bis zum Sieg: " + (least + goal.getProgress()));
             generation.setText(f.isOwn() ? "Eigene Lieder-Auswahl" : f == Filter.ALL ? "Generation wählen" : f.label);
+            genre.setText("♫ Musikrichtung: " + (f.genres.isEmpty() ? "alle" : Genre.all(f.genres)));
             fromText.setText(f.from == Filter.FIRST ? "Älteste Lieder: egal" : "Älteste Lieder: ab " + f.from);
             toText.setText(f.to == Filter.LAST ? "Neueste Lieder: egal" : "Neueste Lieder: bis " + f.to);
             gapText.setText(f.gap == 0 ? "Abstand zwischen den Karten: egal" : "Abstand zwischen den Karten: möglichst " + f.gap + (f.gap == 1 ? " Jahr" : " Jahre"));
@@ -702,7 +737,7 @@ public class MainActivity extends ComponentActivity {
         };
         Runnable moved = () -> {
             if (setting[0]) return;
-            chosen[0] = Filter.own(Filter.FIRST + from.getProgress() * Filter.STEP, Filter.FIRST + to.getProgress() * Filter.STEP, gap.getProgress(), easy.isChecked());
+            chosen[0] = Filter.own(Filter.FIRST + from.getProgress() * Filter.STEP, Filter.FIRST + to.getProgress() * Filter.STEP, gap.getProgress(), easy.isChecked(), chosen[0].genres);
             show.run();
         };
         java.util.function.Consumer<Filter> preset = f -> {
@@ -737,13 +772,34 @@ public class MainActivity extends ComponentActivity {
         };
         for (SeekBar s : new SeekBar[] {goal, from, to, gap}) s.setOnSeekBarChangeListener(slide);
         easy.setOnCheckedChangeListener((b, on) -> moved.run());
-        generation.setOnClickListener(v -> askGeneration(chosen[0], preset));
+        generation.setOnClickListener(v -> askGeneration(chosen[0], f -> preset.accept(f.with(chosen[0].genres))));
+        genre.setOnClickListener(v -> askGenres(chosen[0], preset));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             dialog.dismiss();
             p.filter = chosen[0];
             p.goal = least + goal.getProgress();
             done.run();
         });
+    }
+
+    /** Mehrere Musikrichtungen ankreuzen; keine heißt alle. */
+    private void askGenres(Filter now, java.util.function.Consumer<Filter> done) {
+        String[] letters = Genre.NAMES.keySet().toArray(new String[0]), names = new String[letters.length];
+        boolean[] on = new boolean[letters.length];
+        for (int i = 0; i < letters.length; i++) {
+            names[i] = Genre.NAMES.get(letters[i]) + " (" + deck.count(songs.keySet(), Filter.ALL.with(letters[i])) + ")";
+            on[i] = now.genres.contains(letters[i]);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Welche Musikrichtungen? (keine = alle)")
+                .setMultiChoiceItems(names, on, (d, i, checked) -> on[i] = checked)
+                .setPositiveButton("Fertig", (d, w) -> {
+                    StringBuilder s = new StringBuilder();
+                    for (int i = 0; i < on.length; i++) if (on[i]) s.append(letters[i]);
+                    done.accept(now.with(s.toString()));
+                })
+                .setNegativeButton("Abbrechen", null)
+                .show();
     }
 
     private SeekBar slider(LinearLayout box, TextView label, int max, int value) {
@@ -1018,8 +1074,11 @@ public class MainActivity extends ComponentActivity {
     // ---------- Spiel ----------
 
     private void scan() {
-        stopMusic();
-        glass.stop();
+        prefs().edit().putBoolean("scanParty", partyMode).apply();
+        if (!partyMode || party.phase == Party.Phase.TURN) { // sonst läuft das Lied weiter, falls niemand scannt
+            stopMusic();
+            glass.stop();
+        }
         ScanOptions o = new ScanOptions();
         o.setCaptureActivity(ScanActivity.class);
         o.setOrientationLocked(false);
@@ -1064,7 +1123,7 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void onScanned(String content) {
-        reset();
+        if (!partyMode || party.phase == Party.Phase.TURN) reset();
         CardCode code = CardCode.parse(content);
         if (code == null) {
             trouble(Trouble.noCode());
@@ -1075,7 +1134,24 @@ public class MainActivity extends ComponentActivity {
             trouble(Trouble.unknownCard(code.number, code.edition));
             return;
         }
+        if (partyMode) playInParty(found);
+        else play(found);
+    }
+
+    /** Eigene Karte statt Zufallslied. Wird damit ein laufendes Lied getauscht, kostet das wie sonst eine Münze. */
+    private void playInParty(JSONArray found) {
+        boolean swap = party.phase == Party.Phase.PLACE, free = songBroken;
+        if (!swap && party.phase != Party.Phase.TURN || swap && !free && !party.canSkip()) return;
+        reset();
+        String key = found.optString(0) + "/" + found.optInt(1);
+        deck.seen(key);
+        prefs().edit().putBoolean("scanned", true).apply();
+        party.song(key, found.optInt(4));
+        if (swap && !free) party.paySkip();
         play(found);
+        show(reveal, false);
+        partyHost.changed();
+        partyView.refresh();
     }
 
     private void play(JSONArray next) {
@@ -1124,6 +1200,10 @@ public class MainActivity extends ComponentActivity {
         JSONArray song = songs.get(card.optString(0) + "/" + card.optInt(1));
         if (song == null) {
             trouble(Trouble.noClip());
+            if (partyMode) {
+                broken(true); // Tausch kostet dann nichts
+                show(playPause, false);
+            }
             return;
         }
         status.setText("Song wird geladen …");
@@ -1298,7 +1378,7 @@ public class MainActivity extends ComponentActivity {
         // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
         hint = web ? "Scanne eine Karte. Für ganze Songs vorher „Qobuz öffnen“ und mit E-Mail und Passwort anmelden."
-                : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Verdecken, dann scanne eine Karte."
+                : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Zurückkommen, dann scanne eine Karte."
                 : service == Service.CLIP ? "Scanne eine Karte oder zieh eine Zufallskarte."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
@@ -1330,8 +1410,13 @@ public class MainActivity extends ComponentActivity {
                 .show();
     }
 
+    /** Seit Android 10 darf eine App nur mit dieser Erlaubnis von selbst wieder nach vorn kommen. */
+    private boolean mayReturn() {
+        return android.os.Build.VERSION.SDK_INT < 29 || Settings.canDrawOverlays(this);
+    }
+
     private int missingSteps() {
-        return !service.isApp() || Settings.canDrawOverlays(this) ? 0 : 1;
+        return !service.isApp() || mayReturn() ? 0 : 1;
     }
 
     // ---------- Störungen: immer mit Grund und Lösung ----------
@@ -1409,17 +1494,17 @@ public class MainActivity extends ComponentActivity {
         Toast.makeText(this, "Kopiert. Du kannst es jetzt in eine Nachricht einfügen.", Toast.LENGTH_SHORT).show();
     }
 
-    private void askForCurtain() {
+    private void askToReturn() {
         new AlertDialog.Builder(this)
-                .setTitle("Titel verdecken")
-                .setMessage("Beim Starten öffnet sich kurz die Musik-App. Damit dabei niemand den Titel sieht, "
-                        + "braucht der Kartendreher die Erlaubnis „Über anderen Apps einblenden“.")
-                .setPositiveButton("Erlauben", (d, w) -> allowCurtain())
+                .setTitle("Von selbst zurückkommen")
+                .setMessage("Beim Starten öffnet sich kurz die Musik-App. Damit der Kartendreher danach von selbst wieder nach vorn kommt, "
+                        + "braucht er die Erlaubnis „Über anderen Apps einblenden“. Dreht das Handy beim Starten kurz weg, denn dort steht der Titel.")
+                .setPositiveButton("Erlauben", (d, w) -> allowReturn())
                 .setNegativeButton("Später", null)
                 .show();
     }
 
-    private void allowCurtain() {
+    private void allowReturn() {
         if (launch(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))) return;
         launch(appSettings(getPackageName()));
     }
@@ -1433,6 +1518,34 @@ public class MainActivity extends ComponentActivity {
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
 
+    /** Fremde Musik-App anhalten. Hört sie nicht auf die Pause-Taste, nimmt ihr der Kartendreher den Ton weg. */
+    private void hush() {
+        mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
+        handler.removeCallbacks(insist);
+        handler.postDelayed(insist, 1200);
+    }
+
+    private final Runnable insist = () -> {
+        if (!audio.isMusicActive()) return;
+        android.media.AudioFocusRequest r = new android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).build();
+        audio.requestAudioFocus(r);
+        audio.abandonAudioFocusRequest(r);
+    };
+
+    /** Die Sanduhr ist durch: Musik aus. „Weiter“ spielt das Lied trotzdem noch weiter. */
+    private void timeUp() {
+        if (card == null) return;
+        if (clipMode()) {
+            if (clip.playing()) clip.toggle();
+            showClip();
+        } else if (service == Service.QOBUZ_WEB) js("window.__kd && __kd.pause()", null);
+        else if (externalStarted && external == null) {
+            handler.removeCallbacks(checkBackground); // selbst angehalten ist kein Ausfall
+            hush();
+            status.setText("Die Zeit ist um. „Weiter“ spielt das Lied weiter.");
+        }
+    }
+
     private void stopMusic() {
         songCard.play(false);
         cancelExternal();
@@ -1443,10 +1556,10 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void playExternal(String artist, String title) {
-        if (!Settings.canDrawOverlays(this)) {
-            // Ohne Vorhang wäre der Titel zu sehen: dann lieber gar nicht starten
-            trouble(Trouble.noCurtain().with("Erlauben", this::allowCurtain));
-            askForCurtain();
+        if (!mayReturn()) {
+            // Der Kartendreher käme nicht zurück und der Titel bliebe stehen: dann lieber gar nicht starten
+            trouble(Trouble.noReturn().with("Erlauben", this::allowReturn));
+            askToReturn();
             return;
         }
         List<Route> routes = routes(artist, title);
@@ -1455,7 +1568,6 @@ public class MainActivity extends ComponentActivity {
             return;
         }
         status.setText("Song wird gestartet …");
-        showCurtain();
         external = new Attempt(routes);
         handler.post(external);
     }
@@ -1500,7 +1612,7 @@ public class MainActivity extends ComponentActivity {
         }
 
         @Override public void run() {
-            if (step()) handler.postDelayed(this, 400);
+            if (step()) handler.postDelayed(this, 200);
         }
 
         private boolean step() {
@@ -1511,7 +1623,7 @@ public class MainActivity extends ComponentActivity {
                 return tryNext();
             }
             if (audio.isMusicActive()) {
-                if (++heard < 3) return true;
+                if (++heard < 2) return true; // schnell zurück, denn die Musik-App zeigt den Titel
                 if (player == service) misses.remove(service);
                 else misses.merge(service, 1, Integer::sum);
                 endExternal("♪ Song läuft");
@@ -1545,12 +1657,11 @@ public class MainActivity extends ComponentActivity {
         }
     }
 
-    /** Kartendreher wieder nach vorn holen; der Vorhang fällt erst, wenn das geklappt hat. */
+    /** Kartendreher wieder nach vorn holen. */
     private void endExternal(String message) {
         external = null;
         status.setText(message);
         showService();
-        if (curtain != null) curtainText.setText(message);
         comeBack();
     }
 
@@ -1571,11 +1682,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void comeBack() {
-        if (resumed) {
-            handler.postDelayed(this::hideCurtain, 300); // eigene Oberfläche erst zeichnen lassen
-            return;
-        }
-        startActivity(new Intent(this, MainActivity.class)
+        if (resumed) return;
+        // Über die Anwendung: Aus einem Fenster heraus, das schon hinten liegt, holt Android die App nicht nach vorn.
+        getApplicationContext().startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         handler.postDelayed(comeBack, 700);
     }
@@ -1585,7 +1694,7 @@ public class MainActivity extends ComponentActivity {
         external = null;
         handler.removeCallbacks(checkBackground);
         handler.removeCallbacks(comeBack);
-        hideCurtain();
+        handler.removeCallbacks(insist);
     }
 
     private void showExternalPlaying() {
@@ -1597,43 +1706,8 @@ public class MainActivity extends ComponentActivity {
         boolean mute = playing && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
         if (mute) mute();
         else if (muted) unmute();
+        if (!playing && status.getText().toString().startsWith("♪")) status.setText("Pausiert. „Weiter“ spielt das Lied weiter.");
         if (playing) status.setText(mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste." : "♪ Song läuft");
-    }
-
-    private void showCurtain() {
-        if (curtain != null) return;
-        LinearLayout box = column();
-        box.setBackground(new NeonBackground());
-        box.setGravity(Gravity.CENTER);
-        box.setPadding(dp(24), dp(24), dp(24), dp(24));
-        SongCard d = new SongCard(this);
-        d.play(true);
-        box.addView(d, new LinearLayout.LayoutParams(-1, 0, 1));
-        curtainText = text(24);
-        curtainText.setPadding(0, dp(16), 0, dp(24));
-        curtainText.setText("Song wird gestartet …");
-        box.addView(curtainText);
-        box.addView(button("Zurück zum Kartendreher", v -> {
-            if (external != null) {
-                handler.removeCallbacks(external);
-                mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
-                endExternal("Abgebrochen. Scanne eine Karte.");
-            } else {
-                handler.removeCallbacks(comeBack);
-                comeBack();
-            }
-        }), new LinearLayout.LayoutParams(-1, -2));
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-                PixelFormat.OPAQUE);
-        getSystemService(WindowManager.class).addView(box, p);
-        curtain = box;
-    }
-
-    private void hideCurtain() {
-        if (curtain != null) getSystemService(WindowManager.class).removeView(curtain);
-        curtain = null;
     }
 
     // ---------- Webplayer ----------

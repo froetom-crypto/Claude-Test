@@ -23,6 +23,10 @@ final class PartyView extends LinearLayout {
     interface Host {
         /** Zieht eine Karte, startet das Lied und meldet sie mit Party.song an. */
         boolean drawSong();
+        /** Eigene Karte scannen statt ein Zufallslied zu ziehen. */
+        void scan();
+        /** Das letzte Lied kam von einer gescannten Karte. */
+        boolean scanned();
         int drawYear();
         /** Lied ließ sich nicht abspielen: Tauschen kostet dann nichts. */
         boolean songBroken();
@@ -121,8 +125,9 @@ final class PartyView extends LinearLayout {
         }
         switch (party.phase) {
             case TURN:
-                prompt.setText(now.name + " ist dran");
+                prompt.setText(party.anyDone() ? "Letzte Runde! " + now.name + " darf noch nachziehen." : now.name + " ist dran");
                 action("Lied abspielen", SongCard.YELLOW, SongCard.PINK, host::drawSong);
+                action("Karte scannen", 0, SongCard.PINK, host::scan);
                 if (party.canBuy()) action("Karte kaufen (3 Münzen)", 0, SongCard.CYAN, () -> party.buy(host.drawYear()));
                 LinearLayout filter = new LinearLayout(getContext());
                 filter.setBaselineAligned(false);
@@ -140,7 +145,9 @@ final class PartyView extends LinearLayout {
                     party.confirm();
                     openBuzzer();
                 });
-                if (host.songBroken()) action("Anderes Lied (kostenlos)", 0, SongCard.CYAN, host::drawSong);
+                if (host.scanned() && (host.songBroken() || party.canSkip()))
+                    action("Andere Karte scannen (" + (host.songBroken() ? "kostenlos)" : "1 Münze)"), 0, SongCard.CYAN, host::scan);
+                else if (host.songBroken()) action("Anderes Lied (kostenlos)", 0, SongCard.CYAN, host::drawSong);
                 else if (party.canSkip()) action("Anderes Lied (1 Münze)", 0, SongCard.CYAN, () -> {
                     if (host.drawSong()) party.paySkip();
                 });
@@ -155,11 +162,13 @@ final class PartyView extends LinearLayout {
             case RESULT:
                 prompt.setText(result());
                 if (party.canName()) action(now.name + " kannte das Lied: +1 Münze", 0, SongCard.CYAN, party::name);
-                action(party.winner >= 0 && party.players.get(party.winner).done() ? "Zur Siegerehrung"
+                action(party.ends() ? "Zur Siegerehrung"
                         : "Weiter: " + party.players.get((party.turn + 1) % party.players.size()).name, SongCard.YELLOW, SongCard.PINK, party::next);
                 break;
             default:
-                prompt.setText("🏆 " + party.players.get(party.winner).name + " gewinnt mit " + party.players.get(party.winner).years.size() + " Karten!");
+                String won = party.winners();
+                prompt.setText("🏆 " + won + (won.contains(" & ") ? " gewinnen mit " : " gewinnt mit ") + party.players.get(party.winner).years.size() + " Karten!");
+                action("Weiterspielen (" + Party.MORE + " Karten mehr)", 0, SongCard.LIME, party::goOn);
                 action("Neue Partie", SongCard.YELLOW, SongCard.PINK, host::newParty);
                 action("Siegerehrung noch einmal", 0, SongCard.CYAN, this::celebrate);
         }
@@ -182,7 +191,11 @@ final class PartyView extends LinearLayout {
     }
 
     private void celebrate() {
-        ceremony = new Ceremony(getContext(), party, getContext().getSharedPreferences("app", Context.MODE_PRIVATE), host::newParty);
+        ceremony = new Ceremony(getContext(), party, getContext().getSharedPreferences("app", Context.MODE_PRIVATE), host::newParty, () -> {
+            party.goOn();
+            host.changed();
+            refresh();
+        });
         ceremony.show();
     }
 
