@@ -6,6 +6,8 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.util.Log;
+import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -127,6 +129,7 @@ public class MainActivity extends ComponentActivity {
     private Button solve;
     private long scannedAt;
     private AudioManager audio;
+    View mask; // Standbild des Kartendrehers über der startenden Musik-App
     private SongCard songCard;
     private GameLayout game;
     private LinearLayout news, music;
@@ -480,7 +483,7 @@ public class MainActivity extends ComponentActivity {
         bottom.addView(button("Anleitung", v -> askHelp()), new LinearLayout.LayoutParams(-2, -2));
         box.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
         openQobuz = button("Qobuz öffnen", v -> askShowQobuz());
-        setup = button("Zurückkommen erlauben", v -> askToReturn());
+        setup = button("Titel verdecken erlauben", v -> askToReturn());
         soloViews = new View[] {scan, randomRow, partyRow, bottom};
         for (Button b : new Button[] {openQobuz, setup}) box.addView(b, new LinearLayout.LayoutParams(-1, -2));
         arrange(getResources().getConfiguration());
@@ -1380,7 +1383,7 @@ public class MainActivity extends ComponentActivity {
         int missing = missingSteps();
         openQobuz.setVisibility(web ? View.VISIBLE : View.GONE);
         ((View) this.web.getParent()).setVisibility(web ? View.VISIBLE : View.INVISIBLE); // sonst zeichnet er sich verdeckt ständig neu
-        setup.setVisibility(missing > 0 ? View.VISIBLE : View.GONE);
+        setup.setVisibility(missing > 0 || !partyMode && service.isApp() && !Settings.canDrawOverlays(this) ? View.VISIBLE : View.GONE);
         if (web && !webLoaded) {
             webLoaded = true;
             this.web.loadUrl(HOME);
@@ -1388,7 +1391,7 @@ public class MainActivity extends ComponentActivity {
         // Nur einen früheren Hinweis ersetzen, keine Meldung zur letzten Karte
         if (status.length() > 0 && !status.getText().toString().equals(hint)) return;
         hint = web ? "Scanne eine Karte. Für ganze Songs vorher „Qobuz öffnen“ und mit E-Mail und Passwort anmelden."
-                : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Zurückkommen, dann scanne eine Karte."
+                : missing > 0 ? service.label + " gewählt. Erlaube einmalig das Verdecken, dann scanne eine Karte."
                 : service == Service.CLIP ? "Scanne eine Karte oder zieh eine Zufallskarte."
                 : service.label + " ist bereit. Scanne eine Karte.";
         status.setText(hint);
@@ -1426,7 +1429,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     private int missingSteps() {
-        return !service.isApp() || mayReturn() ? 0 : 1;
+        if (!service.isApp() || Settings.canDrawOverlays(this)) return 0;
+        // Bis Android 9 geht es auch ohne, nur sieht man dann kurz den Titel: einmal fragen reicht
+        return mayReturn() && prefs().getBoolean("coverAsked", false) ? 0 : 1;
     }
 
     // ---------- Störungen: immer mit Grund und Lösung ----------
@@ -1505,10 +1510,11 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void askToReturn() {
+        prefs().edit().putBoolean("coverAsked", true).apply();
         new AlertDialog.Builder(this)
-                .setTitle("Von selbst zurückkommen")
-                .setMessage("Beim Starten öffnet sich kurz die Musik-App. Damit der Kartendreher danach von selbst wieder nach vorn kommt, "
-                        + "braucht er die Erlaubnis „Über anderen Apps einblenden“. Dreht das Handy beim Starten kurz weg, denn dort steht der Titel.")
+                .setTitle("Titel verdecken")
+                .setMessage("Beim Starten öffnet sich im Hintergrund kurz die Musik-App. Damit dabei niemand den Titel sieht und der Kartendreher vorn bleibt, "
+                        + "braucht er die Erlaubnis „Über anderen Apps einblenden“.")
                 .setPositiveButton("Erlauben", (d, w) -> allowReturn())
                 .setNegativeButton("Später", null)
                 .show();
@@ -1579,7 +1585,63 @@ public class MainActivity extends ComponentActivity {
         }
         status.setText("Song wird gestartet …");
         external = new Attempt(routes);
-        handler.post(external);
+        handler.postDelayed(external, 80); // der neue Text soll schon auf dem Standbild stehen
+    }
+
+    /**
+     * Legt ein Bild des Kartendrehers über alles, damit man die startende Musik-App und ihren Titel nicht sieht.
+     * Es verschwindet mit der Rückkehr, spätestens drei Sekunden nach dem Ende des Starts (endExternal).
+     */
+    private void hide() {
+        View me = getWindow().getDecorView();
+        if (mask != null || !Settings.canDrawOverlays(this) || me.getWidth() == 0) return;
+        Bitmap b = Bitmap.createBitmap(me.getWidth(), me.getHeight(), Bitmap.Config.ARGB_8888);
+        me.draw(new android.graphics.Canvas(b));
+        android.widget.ImageView still = new android.widget.ImageView(this);
+        still.setImageBitmap(b);
+        still.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
+        int[] at = new int[2];
+        me.getLocationOnScreen(at);
+        FrameLayout all = new FrameLayout(this);
+        all.setBackgroundColor(BG);
+        FrameLayout.LayoutParams place = new FrameLayout.LayoutParams(me.getWidth(), me.getHeight());
+        place.leftMargin = at[0];
+        place.topMargin = at[1];
+        all.addView(still, place);
+        // Dauert der Start zu lang, genügt ein Tippen
+        long begin = SystemClock.uptimeMillis();
+        all.setOnClickListener(v -> {
+            if (SystemClock.uptimeMillis() - begin < 4000) return;
+            if (external == null) uncover();
+            else {
+                handler.removeCallbacks(external);
+                failExternal(Trouble.notStarted(service).with("App öffnen", () -> openApp(service)));
+            }
+        });
+        android.graphics.Point screen = new android.graphics.Point();
+        WindowManager windows = getSystemService(WindowManager.class);
+        windows.getDefaultDisplay().getRealSize(screen);
+        int size = Math.max(screen.x, screen.y); // reicht auch, wenn die Musik-App das Gerät dreht
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.OPAQUE);
+        p.gravity = Gravity.TOP | Gravity.LEFT;
+        p.screenOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED;
+        if (android.os.Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        try {
+            windows.addView(all, p);
+            mask = all;
+        } catch (RuntimeException e) { // z. B. Erlaubnis gerade entzogen: dann ohne
+            Log.w("Kartendreher", "Kein Standbild", e);
+        }
+    }
+
+    private final Runnable uncover = this::uncover;
+
+    private void uncover() {
+        handler.removeCallbacks(uncover);
+        if (mask != null) getSystemService(WindowManager.class).removeViewImmediate(mask);
+        mask = null;
     }
 
     /** Ein Weg, das Lied in einer Musik-App zu starten. */
@@ -1616,6 +1678,7 @@ public class MainActivity extends ComponentActivity {
         private int next;
         private long launched; // 0 = noch nicht geöffnet
         private int heard;
+        private boolean hidden;
 
         Attempt(List<Route> routes) {
             this.routes = routes;
@@ -1630,6 +1693,11 @@ public class MainActivity extends ComponentActivity {
             if (launched == 0) {
                 // Erst wenn der alte Song verstummt ist, lässt sich der neue erkennen
                 if (audio.isMusicActive() && now - begin < 3000) return true;
+                if (!hidden) {
+                    hidden = true;
+                    hide();
+                    if (mask != null) return true; // erst zeichnen lassen, dann die Musik-App öffnen
+                }
                 return tryNext();
             }
             if (audio.isMusicActive()) {
@@ -1672,6 +1740,7 @@ public class MainActivity extends ComponentActivity {
         external = null;
         status.setText(message);
         showService();
+        handler.postDelayed(uncover, 3000); // darf nie hängen bleiben
         comeBack();
     }
 
@@ -1692,7 +1761,10 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void comeBack() {
-        if (resumed) return;
+        if (resumed) {
+            handler.postDelayed(uncover, 300); // eigene Oberfläche erst zeichnen lassen
+            return;
+        }
         // Über die Anwendung: Aus einem Fenster heraus, das schon hinten liegt, holt Android die App nicht nach vorn.
         getApplicationContext().startActivity(new Intent(this, MainActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
@@ -1705,6 +1777,7 @@ public class MainActivity extends ComponentActivity {
         handler.removeCallbacks(checkBackground);
         handler.removeCallbacks(comeBack);
         handler.removeCallbacks(insist);
+        uncover();
     }
 
     private void showExternalPlaying() {

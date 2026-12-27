@@ -59,7 +59,7 @@ final class Trouble {
     }
 
     static Trouble noReturn() {
-        return new Trouble("Es fehlt noch eine Erlaubnis.", "Beim Starten öffnet sich kurz die Musik-App. Ohne die Erlaubnis „Über anderen Apps einblenden“ kommt der Kartendreher danach nicht von selbst zurück.",
+        return new Trouble("Es fehlt noch eine Erlaubnis.", "Beim Starten öffnet sich kurz die Musik-App. Ohne die Erlaubnis „Über anderen Apps einblenden“ stünde dort der Titel und der Kartendreher käme nicht von selbst zurück.",
                 "Tippe unten auf „Erlauben“.", "Schalte den Schalter für den Kartendreher ein.", "Komm zurück und scanne die Karte neu.");
     }
 

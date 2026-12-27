@@ -326,7 +326,7 @@ public class MainActivityTest {
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         assertTrue(find(root, TextView.class, "Deezer-App gewählt") != null);
         assertEquals(View.GONE, find(root, TextView.class, "Qobuz öffnen").getVisibility());
-        assertEquals(View.VISIBLE, find(root, TextView.class, "Zurückkommen erlauben").getVisibility());
+        assertEquals(View.VISIBLE, find(root, TextView.class, "Titel verdecken erlauben").getVisibility());
     }
 
     @Test public void startetDerSongNichtLaeuftDieHoerprobe() throws Exception {
@@ -542,6 +542,58 @@ public class MainActivityTest {
         shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2));
         return a;
+    }
+
+    @Test public void standbildVerdecktJedeMusikApp() throws Exception {
+        for (Service s : Service.values()) if (s.isApp()) standbild(s);
+    }
+
+    private static void standbild(Service s) throws Exception {
+        volume(5);
+        Application app = RuntimeEnvironment.getApplication();
+        ComponentName main = new ComponentName(s.pkg, s.pkg + ".Main");
+        shadowOf(app.getPackageManager()).addActivityIfNotPresent(main);
+        for (String action : new String[] {MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH, Intent.ACTION_VIEW}) {
+            IntentFilter f = new IntentFilter(action);
+            f.addCategory(Intent.CATEGORY_DEFAULT);
+            if (action.equals(Intent.ACTION_VIEW)) f.addDataScheme("https");
+            shadowOf(app.getPackageManager()).addIntentFilterForActivity(main, f);
+        }
+        app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("service", s.name()).commit();
+        shadowOf(app.getSystemService(AudioManager.class)).setIsMusicActive(false);
+        while (shadowOf(app).getNextStartedActivity() != null) { } // Reste der vorigen App
+        ShadowSettings.setCanDrawOverlays(true);
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class,
+                new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500"))).setup();
+        MainActivity a = c.get();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200));
+        assertTrue(s + ": liegt schon davor, bevor die App aufgeht", a.mask != null);
+        assertEquals(null, shadowOf(a).getNextStartedActivity());
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
+        assertEquals(s.pkg, shadowOf(a).getNextStartedActivity().getPackage());
+        c.pause();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1));
+        assertTrue(a.mask != null);
+        shadowOf(a.getSystemService(AudioManager.class)).setIsMusicActive(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+        assertTrue("bis der Kartendreher zurück ist", a.mask != null);
+        c.resume();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1100));
+        assertEquals(null, a.mask);
+        c.pause().stop().destroy();
+    }
+
+    @Test public void standbildBleibtNieHaengen() throws Exception {
+        MainActivity a = deezerRunning(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500")));
+        assertEquals(null, a.mask);
+        org.robolectric.android.controller.ActivityController<MainActivity> c = Robolectric.buildActivity(MainActivity.class,
+                new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.hitstergame.com/de/aaaa0054/00500"))).setup();
+        shadowOf(c.get().getSystemService(AudioManager.class)).setIsMusicActive(false);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(900));
+        c.pause(); // und Android holt den Kartendreher nie zurück
+        shadowOf(c.get().getSystemService(AudioManager.class)).setIsMusicActive(true);
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5));
+        assertEquals(null, c.get().mask);
     }
 
     @Test public void verstummtDieAppImHintergrundSpringtDieHoerprobeEin() throws Exception {
