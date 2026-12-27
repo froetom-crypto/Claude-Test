@@ -917,23 +917,16 @@ public class MainActivity extends ComponentActivity {
         return b;
     }
 
-    /** Gefüllt mit Farbverlauf von fill nach line, oder durchsichtig mit Neonrand in line. */
+    /** Schallplatte mit Etikett im Farbverlauf von fill nach line, oder dunkel mit Neonrand in line. */
     static void style(Button b, int fill, int line, int ink) {
         float d = b.getResources().getDisplayMetrics().density;
-        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                fill == Color.TRANSPARENT ? new int[] {0x33000000, 0x33000000} : new int[] {fill, line});
-        shape.setCornerRadius(40 * d);
-        if (fill == Color.TRANSPARENT) shape.setStroke(Math.round(2 * d), line);
-        GradientDrawable mask = new GradientDrawable();
-        mask.setCornerRadius(40 * d);
-        mask.setColor(Color.WHITE);
         b.setTextColor(ink);
         b.setTextSize(17);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         b.setMinHeight(Math.round(56 * d));
         b.setStateListAnimator(null);
         int side = Math.round(18 * d);
-        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), shape, mask), 0, Math.round(5 * d), 0, Math.round(5 * d)));
+        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), new Vinyl(fill, line, d, false).around(b), new Vinyl(Color.WHITE, Color.WHITE, d, false).still()), 0, Math.round(5 * d), 0, Math.round(5 * d)));
         int high = Math.round(9 * d); // Luft, falls der Text zwei Zeilen braucht
         b.setPadding(side, high, side, high);
     }
