@@ -59,9 +59,15 @@ Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pi
 
 Gewählt wird neben dem Namen oder in der Partie über den violetten Knopf bzw. das Namensfeld; gilt ab dem nächsten Lied, auch für gekaufte Karten. Sind die erlaubten Lieder durch, beginnen sie von vorn; passt in der Ausgabe gar keins, gelten alle. Vorgeladen wird passend zu denen, die als Nächste dran sind.
 
+## Störungen
+
+Klappt etwas nicht, nennt die App immer Grund und Lösung. Alle Störungen beim Spielen stehen in `Trouble.java`; der Knopf „Was tun?“ öffnet die Erklärung, dort lässt sich auch ein Bericht zum Weiterschicken kopieren (ohne Songtitel). Neue Fehlermeldungen gehören dorthin.
+
 ## Bildschirm drehen und Tablets
 
-Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; was nicht hineinpasst, lässt sich schieben. `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. In der Partie liegt die Zeitreihe (`Timeline.java`) als eigener Streifen über der ganzen Breite; die Kärtchen richten sich nach dem Platz, nicht nach der eingestellten Schriftgröße. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
+Die App dreht sich mit, wenn das automatische Drehen am Gerät an ist. `GameLayout.java` ordnet Karte und Bedienung nach der Form der Fläche: hochkant untereinander, quer nebeneinander; wird es eng, schrumpft die Bedienung (`Shrink.java`), und Zeitreihe und Punktestände brechen in eine neue Zeile um (`Flow.java`). `Screen.java` vergrößert auf Tablets die ganze Oberfläche bis zum 1,6-Fachen. In der Partie liegt die Zeitreihe (`Timeline.java`) als eigener Streifen über der ganzen Breite; die Kärtchen richten sich nach dem Platz, nicht nach der eingestellten Schriftgröße. Beim Drehen wird nichts neu gestartet, Lied und Partie laufen weiter. Nur während des Buzzers ist das Drehen gesperrt, damit die Farbfelder nicht springen.
+
+**Vergrößerte Schrift oder Anzeige:** Nichts darf abgeschnitten sein, weder hochkant noch quer. `Screen.java` sorgt für mindestens 360 dp Breite und begrenzt die Schriftvergrößerung im Spiel auf 1,15, in der Anleitung auf 2. Die Tests `…SchneidetNichtsAb` prüfen das in jeder Phase einer Partie.
 
 Auf Tablets vergrößert `Screen.java` die Dichte. `MainActivity.getResources()` rechnet dabei die Bildschirmgröße mit um, sonst werden Dialoge breiter als der Bildschirm. Nur im Emulator oder auf dem Gerät zu sehen, nicht in den Testbildern.
 

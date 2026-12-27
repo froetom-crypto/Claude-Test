@@ -4,39 +4,37 @@ import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
-import android.widget.HorizontalScrollView;
-import android.widget.LinearLayout;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 /**
- * Zeitreihe als Streifen über die ganze Breite. Die Kärtchen werden so groß, wie Höhe und Breite es zulassen;
- * erst wenn sie sonst zu klein würden, lässt sich die Reihe schieben. Zahlen brechen nie um, egal welche Schriftgröße eingestellt ist.
+ * Zeitreihe über die ganze Breite. Die Kärtchen werden so groß, wie Höhe und Breite es zulassen; würden sie in einer
+ * Zeile zu klein, geht es in der nächsten weiter. Zahlen brechen nie um, egal welche Schriftgröße eingestellt ist.
  */
-final class Timeline extends HorizontalScrollView {
-    static final int SMALLEST = 58, SMALLEST_SEEN = 48, LARGEST = 120;
+final class Timeline extends Flow {
+    static final int SMALLEST = 48, NICE = 58, LARGEST = 120, LEAST = 24;
     private static final float SLOT = 0.62f, GAP = 0.05f;
-    private final LinearLayout row;
+    private int most = Integer.MAX_VALUE;
 
     Timeline(Context c) {
         super(c);
-        row = new LinearLayout(c);
-        row.setGravity(Gravity.CENTER);
-        setFillViewport(true);
-        setHorizontalScrollBarEnabled(false);
-        addView(row, new LayoutParams(-2, -2));
         GradientDrawable g = new GradientDrawable();
         g.setColor(0x40000000);
         g.setCornerRadius(dp(20));
         setBackground(g);
-        setClipToOutline(true);
         int p = dp(8);
         setPadding(p, p, p, p);
-        setClipToPadding(false);
     }
 
     void clear() {
-        row.removeAllViews();
+        removeAllViews();
+    }
+
+    /** Höchstens so hoch darf die Reihe mit allen Zeilen werden, in Pixeln. */
+    void most(int px) {
+        if (px == most) return;
+        most = px;
+        forceLayout();
     }
 
     /** Kärtchen sind quadratisch, die Stellen dazwischen schmaler. */
@@ -49,36 +47,56 @@ final class Timeline extends HorizontalScrollView {
         t.setMinimumHeight(0);
         t.setPadding(0, 0, 0, 0);
         t.setGravity(Gravity.CENTER);
-        row.addView(t, new LinearLayout.LayoutParams(0, 0));
+        addView(t, new ViewGroup.MarginLayoutParams(0, 0));
     }
 
-    void reveal(View v) {
-        smoothScrollTo(Math.max(0, v.getLeft() - (getWidth() - v.getWidth()) / 2), 0);
+    private boolean slot(int i) {
+        return (boolean) getChildAt(i).getTag();
+    }
+
+    private int wide(int i, int tile) {
+        return Math.round(slot(i) ? tile * SLOT : tile) + 2 * (int) (tile * GAP);
+    }
+
+    private int lines(int room, int tile) {
+        int lines = 1, used = 0;
+        for (int i = 0; i < getChildCount(); i++) {
+            int w = wide(i, tile);
+            if (used > 0 && used + w > room) {
+                lines++;
+                used = 0;
+            }
+            used += w;
+        }
+        return lines;
+    }
+
+    private int size(int room, int wish) {
+        int tile = Math.min(dp(LARGEST), wish);
+        while (tile > dp(SMALLEST) && lines(room, tile) > 1) tile--;
+        if (lines(room, tile) == 1) return tile;
+        int space = most - getPaddingTop() - getPaddingBottom();
+        tile = Math.min(dp(NICE), wish);
+        while (tile > dp(LEAST) && lines(room, tile) * (tile + 2 * (int) (tile * GAP)) > space) tile--;
+        return tile;
     }
 
     /** Die Höhe in hs ist die Wunschhöhe eines Kärtchens. */
     @Override protected void onMeasure(int ws, int hs) {
-        float units = 0;
-        boolean tap = false; // zum Antippen größer als nur zum Ansehen
-        for (int i = 0; i < row.getChildCount(); i++) {
-            boolean slot = (boolean) row.getChildAt(i).getTag();
-            units += (slot ? SLOT : 1) + 2 * GAP;
-            tap |= slot;
-        }
         int room = MeasureSpec.getSize(ws) - getPaddingLeft() - getPaddingRight();
-        int tile = Math.max(dp(tap ? SMALLEST : SMALLEST_SEEN), Math.min(Math.min(dp(LARGEST), MeasureSpec.getSize(hs)), (int) (room / Math.max(1, units)) - 1));
-        for (int i = 0; i < row.getChildCount(); i++) {
-            TextView t = (TextView) row.getChildAt(i);
-            boolean slot = (boolean) t.getTag();
-            LinearLayout.LayoutParams p = (LinearLayout.LayoutParams) t.getLayoutParams();
-            p.width = Math.round(slot ? tile * SLOT : tile);
+        int tile = size(room, MeasureSpec.getSize(hs));
+        boolean several = lines(room, tile) > 1;
+        for (int i = 0; i < getChildCount(); i++) {
+            TextView t = (TextView) getChildAt(i);
+            ViewGroup.MarginLayoutParams p = (ViewGroup.MarginLayoutParams) t.getLayoutParams();
+            p.width = Math.round(slot(i) ? tile * SLOT : tile);
             p.height = tile;
             p.leftMargin = p.rightMargin = (int) (tile * GAP);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, tile * (slot ? 0.4f : 0.34f));
+            p.topMargin = p.bottomMargin = several ? p.leftMargin : 0;
+            t.setTextSize(TypedValue.COMPLEX_UNIT_PX, tile * (slot(i) ? 0.4f : 0.34f));
             t.forceLayout();
         }
-        row.forceLayout();
-        super.onMeasure(ws, MeasureSpec.makeMeasureSpec(tile + getPaddingTop() + getPaddingBottom(), MeasureSpec.EXACTLY));
+        super.onMeasure(ws, hs);
     }
 
     private int dp(int v) {

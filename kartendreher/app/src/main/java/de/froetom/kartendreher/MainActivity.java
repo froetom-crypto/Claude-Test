@@ -118,6 +118,8 @@ public class MainActivity extends ComponentActivity {
     static int ahead = 4; // so viele Zufallslieder stehen bereit
     private final Clip clip = new Clip();
     private String fallback; // Grund, warum statt des gewählten Dienstes die Hörprobe läuft
+    private Trouble trouble; // was gerade nicht klappt, sonst null
+    private Button solve;
     private long scannedAt;
     private AudioManager audio;
     View curtain; // Vorhang über der fremden Musik-App
@@ -143,6 +145,9 @@ public class MainActivity extends ComponentActivity {
     private final ActivityResultLauncher<ScanOptions> scanner =
             registerForActivityResult(new ScanContract(), r -> {
                 if (r.getContents() != null) onScanned(r.getContents());
+                else if (r.getOriginalIntent() != null && r.getOriginalIntent().getBooleanExtra(Intents.Scan.MISSING_CAMERA_PERMISSION, false)) {
+                    trouble(Trouble.noCamera().with("Einstellungen", () -> launch(appSettings(getPackageName()))));
+                }
             });
 
     private final Runnable poll = new Runnable() {
@@ -155,10 +160,12 @@ public class MainActivity extends ComponentActivity {
     };
 
     private boolean scaled;
+    private float builtFor;
 
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(base);
-        scaled = Screen.fit(this, base);
+        builtFor = Screen.scale(base.getResources().getConfiguration().smallestScreenWidthDp);
+        scaled = Screen.fit(this, base, Screen.PLAY);
     }
 
     /** Auch Dialoge fragen hier nach. Android setzt die Größe zwischendurch zurück, deshalb bei jeder Abfrage. */
@@ -276,14 +283,16 @@ public class MainActivity extends ComponentActivity {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration c) {
         super.onConfigurationChanged(c);
-        arrange(getResources().getConfiguration());
+        // Zugeklapptes Faltgerät oder geteilter Bildschirm: neu aufbauen, sonst wäre alles zu groß. Die Partie ist gespeichert.
+        if (Screen.scale(c.smallestScreenWidthDp) < builtFor * 0.97f) recreate();
+        else arrange(getResources().getConfiguration());
     }
 
     /** Quer bleibt die Karte kleiner. Ist die Höhe knapp, rückt „Pause“ in der Partie neben die Sanduhr. */
     private void arrange(android.content.res.Configuration c) {
         boolean wide = GameLayout.wide(c.screenWidthDp, c.screenHeightDp);
         songCard.limit(wide ? Math.max(dp(190), getResources().getDisplayMetrics().heightPixels * 48 / 100) : Integer.MAX_VALUE);
-        ViewGroup.LayoutParams p = partyMode && (wide || c.screenHeightDp < 700) ? beside : below;
+        ViewGroup.LayoutParams p = partyMode && !songBroken && (wide || c.screenHeightDp < 700) ? beside : below;
         if (playPause.getLayoutParams() == p) return;
         ((ViewGroup) playPause.getParent()).removeView(playPause);
         if (p == beside) news.addView(playPause, p);
@@ -327,10 +336,10 @@ public class MainActivity extends ComponentActivity {
         style(scan, SongCard.YELLOW, SongCard.PINK, BG);
         scan.setTextSize(22);
         scan.setMinHeight(dp(96));
-        services = new Spinner(this);
+        services = new Spinner(this, Spinner.MODE_DIALOG); // als Aufklappliste bricht Android lange Namen nicht um
+        services.setPrompt("Womit spielt die Musik?");
         services.setMinimumHeight(dp(56));
         services.setContentDescription("Musikdienst");
-        services.setPopupBackgroundResource(R.drawable.dialog);
         services.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> p, View v, int pos, long id) {
                 if (pos < offered.size()) choose(offered.get(pos));
@@ -357,6 +366,12 @@ public class MainActivity extends ComponentActivity {
         style(reveal, Color.TRANSPARENT, SongCard.PINK, TEXT);
         music = row(playPause, reveal);
         stage.addView(music);
+        solve = button("ⓘ Grund und Lösung", v -> explain(trouble));
+        style(solve, Color.TRANSPARENT, SongCard.ORANGE, TEXT);
+        solve.setTextSize(15);
+        solve.setMinHeight(dp(48));
+        stage.addView(solve, new LinearLayout.LayoutParams(-1, -2));
+        show(solve, false);
         below = playPause.getLayoutParams();
         partyView.setVisibility(View.GONE);
         partyView.line.setVisibility(View.GONE);
@@ -369,6 +384,7 @@ public class MainActivity extends ComponentActivity {
         style(partyButton, Color.TRANSPARENT, SongCard.PINK, TEXT);
         labelParty();
         LinearLayout partyRow = new LinearLayout(this);
+        partyRow.setBaselineAligned(false);
         partyRow.addView(partyButton, new LinearLayout.LayoutParams(0, -2, 1));
         Button ideas = button("Ideen", v -> Ideas.open(this, prefs()));
         style(ideas, Color.TRANSPARENT, SongCard.ORANGE, TEXT);
@@ -748,7 +764,7 @@ public class MainActivity extends ComponentActivity {
     private void askEdition(Runnable done) {
         LinearLayout list = column();
         list.setPadding(dp(20), dp(8), dp(20), 0);
-        list.addView(heading("Spiel"));
+        list.addView(heading("Spiel (Erweiterungen weiter unten)"));
         RadioGroup games = new RadioGroup(this);
         Map<String, String> choices = new LinkedHashMap<>();
         choices.put(Deck.ALL, "Alles gemischt");
@@ -761,10 +777,10 @@ public class MainActivity extends ComponentActivity {
             games.addView(b, new RadioGroup.LayoutParams(-1, -2));
             if (e.getKey().equals(deck.game)) games.check(b.getId());
         }
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(games);
+        list.addView(games);
+        ScrollView scroll = new ScrollView(this); // alles zusammen, sonst bleibt quer kein Platz für die Spiele
+        scroll.addView(list);
         scroll.setScrollbarFadingEnabled(false);
-        list.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1)); // Erweiterungen bleiben darunter immer sichtbar
         list.addView(heading("Erweiterungen dazu"));
         List<CheckBox> extras = new ArrayList<>();
         for (Map.Entry<String, String> e : Deck.EXTRAS.entrySet()) {
@@ -785,7 +801,7 @@ public class MainActivity extends ComponentActivity {
         extrasUseful.onCheckedChanged(games, games.getCheckedRadioButtonId());
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Woraus soll ich ziehen?")
-                .setView(list)
+                .setView(scroll)
                 .setPositiveButton("Fertig", null)
                 .setNegativeButton("Abbrechen", null)
                 .show();
@@ -882,6 +898,7 @@ public class MainActivity extends ComponentActivity {
     /** Zwei Knöpfe nebeneinander; ist nur einer sichtbar, nimmt er die ganze Breite. */
     private LinearLayout row(Button a, Button b) {
         LinearLayout l = new LinearLayout(this);
+        l.setBaselineAligned(false);
         for (Button x : new Button[] {a, b}) {
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
             p.setMargins(dp(4), 0, dp(4), 0);
@@ -965,7 +982,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     private void reset() {
+        clearTrouble();
         songBroken = false;
+        arrange(getResources().getConfiguration());
         card = null;
         fallback = null;
         scannedAt = SystemClock.uptimeMillis();
@@ -981,12 +1000,12 @@ public class MainActivity extends ComponentActivity {
         reset();
         CardCode code = CardCode.parse(content);
         if (code == null) {
-            status.setText("Das ist kein Karten-Code.");
+            trouble(Trouble.noCode());
             return;
         }
         JSONArray found = cards.get(code.edition + "/" + code.number);
         if (found == null) {
-            status.setText("Karte " + code.number + " der Ausgabe „" + code.edition + "“ ist nicht in der Liste.");
+            trouble(Trouble.unknownCard(code.number, code.edition));
             return;
         }
         play(found);
@@ -1012,7 +1031,7 @@ public class MainActivity extends ComponentActivity {
             loginNeeded = true;
         }
         if (loginNeeded) {
-            useClip("Für ganze Songs bei Qobuz anmelden.");
+            useClip(Trouble.qobuzLogin());
             return;
         }
         pending = "__kd.play(" + JSONObject.quote(card.optString(2)) + ","
@@ -1025,8 +1044,9 @@ public class MainActivity extends ComponentActivity {
     }
 
     /** Der gewählte Dienst spielt den Song nicht: Damit das Spiel weitergeht, läuft die Hörprobe. */
-    private void useClip(String reason) {
-        fallback = reason;
+    private void useClip(Trouble reason) {
+        trouble(reason);
+        fallback = reason.brief;
         pending = null;
         js("window.__kd && __kd.stop()", null);
         startClip();
@@ -1036,27 +1056,35 @@ public class MainActivity extends ComponentActivity {
         show(playPause, false);
         JSONArray song = songs.get(card.optString(0) + "/" + card.optInt(1));
         if (song == null) {
-            status.setText("Dieses Lied gibt es nicht als Hörprobe. Lege die Karte zur Seite und nimm eine andere.");
+            trouble(Trouble.noClip());
             return;
         }
         status.setText("Song wird geladen …");
         clip.play(song.optLong(2), song.optString(3), new Clip.Listener() {
             @Override public void started() {
+                if (fallback == null) clearTrouble();
                 if (songBroken) {
-                    songBroken = false;
-                    partyView.refresh();
+                    broken(false);
                 }
                 showClip();
             }
             @Override public void failed(String message) {
-                status.setText(message);
+                Trouble t = online() ? Trouble.clipFailed() : Trouble.offline();
+                trouble(t);
+                status.setText(online() ? t.brief : message + " " + t.brief);
                 songCard.play(false);
-                songBroken = true;
-                partyView.refresh();
+                broken(true);
                 playPause.setText("Noch einmal versuchen");
                 show(playPause, true);
             }
         });
+    }
+
+    /** Der Knopf zum Wiederholen ist breit und braucht eine eigene Zeile. */
+    private void broken(boolean now) {
+        songBroken = now;
+        arrange(getResources().getConfiguration());
+        partyView.refresh();
     }
 
     private void startPending() {
@@ -1068,7 +1096,7 @@ public class MainActivity extends ComponentActivity {
     private void showStatus(String raw) {
         if (raw == null || "null".equals(raw)) {
             // Seite lädt nicht (kein Netz, Sperre, Umleitung)
-            if (card != null && fallback == null && SystemClock.uptimeMillis() - scannedAt > 10000) useClip("Qobuz antwortet nicht.");
+            if (card != null && fallback == null && SystemClock.uptimeMillis() - scannedAt > 10000) useClip(online() ? Trouble.qobuzSilent() : Trouble.offline());
             return;
         }
         JSONObject s;
@@ -1089,9 +1117,9 @@ public class MainActivity extends ComponentActivity {
             case "search": status.setText("Song wird gesucht …"); break;
             case "start": status.setText("Song wird gestartet …"); break;
             case "done": status.setText(playing ? "♪ Song läuft" : "Pausiert"); break;
-            case "login": useClip("Für ganze Songs bei Qobuz anmelden."); break;
-            case "notfound": useClip("Bei Qobuz nicht gefunden."); break;
-            case "failed": useClip("Bei Qobuz nicht gestartet."); break;
+            case "login": useClip(Trouble.qobuzLogin()); break;
+            case "notfound": useClip(Trouble.qobuzMissing()); break;
+            case "failed": useClip(Trouble.qobuzFailed()); break;
             default: break;
         }
     }
@@ -1103,9 +1131,12 @@ public class MainActivity extends ComponentActivity {
         show(playPause, true);
         playPause.setText(playing ? "Pause" : "Abspielen");
         boolean mute = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+        if (playing && mute) mute();
+        else if (muted) unmute();
         status.setText(playing && mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste."
                 : !playing ? (songCard.open() ? (partyMode ? "" : "Bereit für die nächste Karte?") : partyMode ? "„Abspielen“ wiederholt das Lied." : "Raten! Danach „Auflösen“ antippen.")
-                : fallback == null ? "♪ Song läuft" : "♪ Hörprobe läuft\n" + fallback);
+                : fallback == null ? "♪ Song läuft" : "♪ Hörprobe läuft");
+        if (fallback != null && !muted) solve.setText("ⓘ " + fallback + " Was tun?");
     }
 
     // ---------- Andere Musik-Apps ----------
@@ -1127,7 +1158,32 @@ public class MainActivity extends ComponentActivity {
         String[] names = new String[offered.size() + 1];
         names[offered.size()] = "ⓘ Warum kein Spotify?";
         for (int i = 0; i < offered.size(); i++) names[i] = "♫ " + offered.get(i).label + (offered.get(i).available(this) ? offered.get(i).isApp() ? offered.get(i) == Service.YTMUSIC ? " (ganze Songs, oft gratis)" : " (ganze Songs)" : "" : offered.get(i).missing(this) ? " (nicht installiert)" : " (startet nicht)");
-        ArrayAdapter<String> a = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item, names);
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, names) {
+            @Override public View getView(int i, View old, ViewGroup parent) {
+                return whole(super.getView(i, old, parent), 15);
+            }
+
+            @Override public View getDropDownView(int i, View old, ViewGroup parent) {
+                TextView t = text(17);
+                t.setText(getItem(i));
+                t.setGravity(Gravity.CENTER_VERTICAL);
+                t.setMinHeight(dp(48));
+                t.setPadding(dp(24), dp(6), dp(24), dp(6));
+                return t;
+            }
+
+            /** Lange Namen brechen um, statt mit Pünktchen zu enden. */
+            private View whole(View v, int size) {
+                TextView t = (TextView) v;
+                t.setSingleLine(false);
+                t.setEllipsize(null);
+                t.setTextSize(size);
+                t.setMinHeight(dp(48));
+                t.setGravity(Gravity.CENTER_VERTICAL);
+                t.getLayoutParams().height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                return v;
+            }
+        };
         a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         services.setAdapter(a);
         services.setSelection(offered.indexOf(service));
@@ -1140,7 +1196,8 @@ public class MainActivity extends ComponentActivity {
             services.setSelection(offered.indexOf(service));
             if (s.missing(this)) askInstall(s);
             else new AlertDialog.Builder(this).setTitle(s.label)
-                    .setMessage("Diese App erlaubt anderen Apps auf deinem Handy nicht, ein Lied zu starten. Nimm die Hörprobe oder einen anderen Dienst.")
+                    .setMessage(new Trouble("", "Diese App erlaubt anderen Apps auf diesem Gerät nicht, ein Lied zu starten. Vielleicht ist sie veraltet.",
+                            "Aktualisiere die App im Play Store.", "Wähle den Dienst hier noch einmal.", "Geht es weiter nicht, nimm die Hörprobe oder einen anderen Dienst.").text())
                     .setPositiveButton("OK", null).show();
             return;
         }
@@ -1150,6 +1207,7 @@ public class MainActivity extends ComponentActivity {
         misses.clear();
         preload();
         prefs().edit().putString("service", s.name()).apply();
+        clearTrouble();
         card = null;
         fallback = null;
         showSolution(false);
@@ -1198,7 +1256,7 @@ public class MainActivity extends ComponentActivity {
                         + "Komm danach hierher zurück und wähle den Dienst noch einmal.")
                 .setPositiveButton("Zum Play Store", (d, w) -> {
                     Uri page = Uri.parse("https://play.google.com/store/apps/details?id=" + s.pkg);
-                    if (!launch(new Intent(Intent.ACTION_VIEW, page))) status.setText("Der Play Store ließ sich nicht öffnen.");
+                    if (!launch(new Intent(Intent.ACTION_VIEW, page))) trouble(Trouble.noStore(s.label));
                 })
                 .setNegativeButton("Abbrechen", null)
                 .show();
@@ -1208,9 +1266,77 @@ public class MainActivity extends ComponentActivity {
         return !service.isApp() || Settings.canDrawOverlays(this) ? 0 : 1;
     }
 
+    // ---------- Störungen: immer mit Grund und Lösung ----------
+
+    private void trouble(Trouble t) {
+        trouble = t;
+        muted = false;
+        status.setText(t.brief);
+        solve.setText("ⓘ Grund und Lösung");
+        show(solve, true);
+    }
+
+    private void clearTrouble() {
+        trouble = null;
+        muted = false;
+        show(solve, false);
+    }
+
+    private boolean muted;
+    private Trouble covered; // Störung, die vor dem Stummschalten galt
+
+    private void mute() {
+        if (muted) return;
+        covered = trouble;
+        trouble(Trouble.mute());
+        muted = true;
+    }
+
+    private void unmute() {
+        Trouble before = covered;
+        clearTrouble();
+        if (before != null) trouble(before);
+    }
+
+    private void explain(Trouble t) {
+        if (t == null) return;
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle(t.brief)
+                .setMessage(t.text())
+                .setNegativeButton("Schließen", null)
+                .setNeutralButton("Bericht kopieren", (d, w) -> copy(report(t)));
+        if (t.go != null) b.setPositiveButton(t.label, (d, w) -> t.go.run());
+        b.show();
+    }
+
+    /** Zum Weiterschicken, wenn die Lösung nicht hilft. Ohne Titel, damit nichts verraten wird. */
+    private String report(Trouble t) {
+        return "Kartendreher " + Update.installed(this).versionName + "\nGerät: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                + ", Android " + android.os.Build.VERSION.RELEASE + "\nMusikdienst: " + service.label
+                + (service.isApp() ? " " + version(service.pkg) : "")
+                + "\nMeldung: " + t.brief + (card == null ? "" : "\nKarte: " + card.optString(0) + "/" + card.optInt(1)) + "\nInternet: " + (online() ? "ja" : "nein");
+    }
+
+    private String version(String pkg) {
+        try {
+            return getPackageManager().getPackageInfo(pkg, 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "(nicht installiert)";
+        }
+    }
+
+    private boolean online() {
+        return getSystemService(android.net.ConnectivityManager.class).getActiveNetwork() != null;
+    }
+
+    private void openApp(Service s) {
+        Intent i = getPackageManager().getLaunchIntentForPackage(s.pkg);
+        if (i == null || !launch(i)) launch(appSettings(s.pkg));
+    }
+
     private void copy(String text) {
         getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Diagnose", text));
-        Toast.makeText(this, "Diagnose kopiert", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "Kopiert. Du kannst es jetzt in eine Nachricht einfügen.", Toast.LENGTH_SHORT).show();
     }
 
     private void askForCurtain() {
@@ -1218,10 +1344,18 @@ public class MainActivity extends ComponentActivity {
                 .setTitle("Titel verdecken")
                 .setMessage("Beim Starten öffnet sich kurz die Musik-App. Damit dabei niemand den Titel sieht, "
                         + "braucht der Kartendreher die Erlaubnis „Über anderen Apps einblenden“.")
-                .setPositiveButton("Erlauben", (d, w) -> startActivity(new Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))))
+                .setPositiveButton("Erlauben", (d, w) -> allowCurtain())
                 .setNegativeButton("Später", null)
                 .show();
+    }
+
+    private void allowCurtain() {
+        if (launch(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())))) return;
+        launch(appSettings(getPackageName()));
+    }
+
+    private static Intent appSettings(String pkg) {
+        return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg));
     }
 
     private void mediaKey(int code) {
@@ -1241,13 +1375,13 @@ public class MainActivity extends ComponentActivity {
     private void playExternal(String artist, String title) {
         if (!Settings.canDrawOverlays(this)) {
             // Ohne Vorhang wäre der Titel zu sehen: dann lieber gar nicht starten
-            status.setText("Damit niemand den Titel sieht, fehlt noch eine Erlaubnis. Danach die Karte neu scannen.");
+            trouble(Trouble.noCurtain().with("Erlauben", this::allowCurtain));
             askForCurtain();
             return;
         }
         List<Route> routes = routes(artist, title);
         if (routes.isEmpty()) {
-            useClip("Für dieses Lied fehlt der Link zu YouTube Music.");
+            useClip(Trouble.noLink(service));
             return;
         }
         status.setText("Song wird gestartet …");
@@ -1327,7 +1461,7 @@ public class MainActivity extends ComponentActivity {
                 externalStarted = true;
                 if (launch(r.intent)) return true;
             }
-            failExternal(service.label + " hat den Song nicht gestartet. Öffne sie einmal selbst und prüfe, ob du angemeldet bist.");
+            failExternal(!online() ? Trouble.offline() : Trouble.notStarted(service).with("App öffnen", () -> openApp(service)));
             return false;
         }
     }
@@ -1355,11 +1489,11 @@ public class MainActivity extends ComponentActivity {
         if (!resumed || card == null || fallback != null || audio.isMusicActive()) return;
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE);
         externalStarted = false;
-        useClip(player.label + " spielt im Hintergrund nicht weiter. Dafür brauchst du "
-                + (player == Service.YTMUSIC ? "auf diesem Handy YouTube Music Premium." : "dort meist ein Abo."));
+        Service app = player;
+        useClip(Trouble.silent(app).with("App-Einstellungen", () -> launch(appSettings(app.pkg))));
     };
 
-    private void failExternal(String reason) {
+    private void failExternal(Trouble reason) {
         mediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE); // falls die App doch noch loslegt
         externalStarted = false;
         endExternal("Song wird gesucht …");
@@ -1390,7 +1524,10 @@ public class MainActivity extends ComponentActivity {
         dance(playing);
         playPause.setText(playing ? "Pause" : "Weiter");
         show(playPause, true);
-        if (playing) status.setText("♪ Song läuft");
+        boolean mute = playing && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+        if (mute) mute();
+        else if (muted) unmute();
+        if (playing) status.setText(mute ? "Song läuft, aber die Medienlautstärke ist auf 0. Drücke die Lauter-Taste." : "♪ Song läuft");
     }
 
     private void showCurtain() {

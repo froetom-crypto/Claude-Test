@@ -999,7 +999,7 @@ public class MainActivityTest {
         idea.setText("zu viel");
         tap(box, "Anpinnen");
         wait(1);
-        assertTrue(find(box, TextView.class, "genug Zettel") != null);
+        assertTrue(find(box, TextView.class, "sehr viele Zettel") != null);
         assertEquals("Idee geht nicht verloren", "zu viel", idea.getText().toString());
 
         offline[0] = true;
@@ -1079,7 +1079,7 @@ public class MainActivityTest {
         game.measure(View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(780, View.MeasureSpec.EXACTLY));
         game.layout(0, 0, 1600, 780);
         assertTrue("quer: Karte links neben der Bedienung", place(card)[2] <= place(party)[0]);
-        assertTrue("Karte bleibt groß genug", card.getHeight() > 300);
+        assertTrue("Karte bleibt groß genug: " + card.getHeight(), card.getHeight() > 300);
     }
 
     @Test @Config(sdk = 34, qualifiers = "w800dp-h1280dp-port-mdpi") public void aufTabletsWirdAllesGroesser() {
@@ -1124,11 +1124,114 @@ public class MainActivityTest {
             line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(Math.round(95 * d), View.MeasureSpec.AT_MOST));
             line.layout(0, 0, line.getMeasuredWidth(), line.getMeasuredHeight());
             TextView first = find(line, TextView.class, "2008");
-            assertTrue(cards + " Karten: Kärtchen groß genug", first.getWidth() >= Timeline.SMALLEST_SEEN * d - 1);
+            assertTrue(cards + " Karten: Kärtchen groß genug", first.getWidth() >= Timeline.SMALLEST * d - 1);
+            assertTrue("nichts ragt hinaus", line.getChildAt(cards - 1).getRight() <= width && line.getChildAt(cards - 1).getBottom() <= line.getHeight());
             assertEquals("Zahl in einer Zeile", 1, first.getLineCount());
             assertTrue("Zahl passt hinein", first.getPaint().measureText("2008") <= first.getWidth());
-            if (cards < 10) assertTrue("alles ohne Schieben zu sehen", ((View) first.getParent()).getWidth() <= width);
         }
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "sw320dp-w320dp-h640dp-port-hdpi") public void vergroesserteAnzeigeSchneidetHochkantNichtsAb() throws Exception {
+        nothingCut(2, 480, 960);
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "sw320dp-w640dp-h320dp-land-hdpi") public void vergroesserteAnzeigeSchneidetQuerNichtsAb() throws Exception {
+        nothingCut(2, 960, 480);
+    }
+
+    @Test @Config(sdk = 34, qualifiers = "sw600dp-w600dp-h960dp-port-hdpi") public void vergroessertesTabletSchneidetNichtsAb() throws Exception {
+        nothingCut(1.5f, 900, 1440);
+    }
+
+    /** In jeder Phase liegt alles, was zu sehen ist, ganz im Bild. */
+    private void nothingCut(float font, int w, int h) throws Exception {
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        RuntimeEnvironment.setFontScale(font);
+        for (int phase = 0; phase < 4; phase++) {
+            Party p = Party.start(java.util.Arrays.asList("Anna", "Maximiliane", "Cem", "Dana"), java.util.Arrays.asList(1950, 1990, 1970, 1980));
+            for (int i = 0; i < 8; i++) p.current().add(1962 + 7 * i);
+            p.current().coins = 4;
+            if (phase > 0) p.song("de-aaaa0039/210", 1960);
+            if (phase > 1) {
+                p.place(1);
+                p.confirm();
+            }
+            if (phase > 2) p.reveal();
+            RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+            View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+            tap(root, "Partie fortsetzen");
+            ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+            wait(2);
+            inside(find(root, GameLayout.class, null), new android.graphics.Rect(0, 0, w, h), phase);
+            above(root);
+        }
+        // Auch wenn ein Lied ausfällt: Meldung, Lösung und Wiederholen sind da
+        Party p = Party.start(java.util.Arrays.asList("Anna", "Maximiliane", "Cem", "Dana"), java.util.Arrays.asList(1950, 1990, 1970, 1980));
+        for (int i = 0; i < 8; i++) p.current().add(1962 + 7 * i);
+        p.song("de-aaaa0039/210", 1960);
+        RuntimeEnvironment.getApplication().getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("party", p.save()).commit();
+        Clip.worker = Runnable::run;
+        Clip.http = url -> { throw new IOException("offline"); };
+        View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
+        tap(root, "Partie fortsetzen");
+        for (JSONArray song : songsOf("lieder.json")) ShadowMediaPlayer.addException(DataSource.toDataSource(song.optString(3)), new IOException("offline"));
+        ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
+        wait(1);
+        tap(root, "Lied abspielen");
+        wait(2);
+        assertTrue(find(root, TextView.class, "Noch einmal versuchen").isShown());
+        assertTrue(find(root, TextView.class, "Grund und Lösung").isShown());
+        inside(find(root, GameLayout.class, null), new android.graphics.Rect(0, 0, w, h), 9);
+        above(root);
+        ShadowMediaPlayer.resetStaticState();
+        fakeClips();
+    }
+
+    /** Die Knöpfe unter der Karte rutschen nicht in die Zeitreihe. */
+    private void above(View root) {
+        View b = find(root, TextView.class, "Grund und Lösung"), stage = (View) b.getParent();
+        for (int i = 0; i < ((android.view.ViewGroup) stage).getChildCount(); i++) {
+            View v = ((android.view.ViewGroup) stage).getChildAt(i);
+            assertTrue("passt über die Zeitreihe: " + v, !v.isShown() || v.getBottom() <= stage.getHeight());
+        }
+    }
+
+    private static java.util.List<JSONArray> songsOf(String asset) throws Exception {
+        java.util.List<JSONArray> all = new java.util.ArrayList<>();
+        JSONArray a = new JSONArray(read(asset));
+        for (int i = 0; i < a.length(); i++) all.add(a.getJSONArray(i));
+        return all;
+    }
+
+    private void inside(View v, android.graphics.Rect all, int phase) {
+        if (v.getVisibility() != View.VISIBLE) return;
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) inside(((android.view.ViewGroup) v).getChildAt(i), all, phase);
+        if (!(v instanceof TextView) || v.getWidth() == 0) return;
+        android.graphics.Rect seen = new android.graphics.Rect();
+        String what = "Phase " + phase + ": „" + ((TextView) v).getText() + "“ ";
+        assertTrue(what + "ist zu sehen", v.getGlobalVisibleRect(seen));
+        assertTrue(what + "liegt im Bild " + seen, all.contains(seen));
+        float scale = 1; // die Bedienung ist bei wenig Platz verkleinert (Shrink)
+        for (Object o = v; o instanceof View; o = ((View) o).getParent()) scale *= ((View) o).getScaleX();
+        assertTrue(what + "ist ganz zu sehen", seen.width() >= v.getWidth() * scale - 2 && seen.height() >= v.getHeight() * scale - 2);
+    }
+
+    @Test public void jedeStoerungNenntGrundUndLoesung() {
+        for (Trouble t : new Trouble[] {Trouble.offline(), Trouble.noCode(), Trouble.unknownCard(1, "x"), Trouble.noClip(), Trouble.clipFailed(), Trouble.noCamera(),
+                Trouble.noCurtain(), Trouble.noLink(Service.YTMUSIC), Trouble.notStarted(Service.YTMUSIC), Trouble.silent(Service.DEEZER), Trouble.qobuzLogin(),
+                Trouble.qobuzMissing(), Trouble.qobuzFailed(), Trouble.qobuzSilent(), Trouble.mute(), Trouble.noStore("Tidal-App")}) {
+            assertFalse(t.brief.isEmpty() || t.why.isEmpty() || t.fix.isEmpty());
+        }
+        ShadowMediaPlayer.setMediaInfoProvider(d -> new ShadowMediaPlayer.MediaInfo(60000, 5));
+        RuntimeEnvironment.getApplication().getSystemService(AudioManager.class).setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0);
+        View root = open("https://www.hitstergame.com/de/aaaa9999/00001").getWindow().getDecorView();
+        tap(root, "Grund und Lösung");
+        android.app.AlertDialog d = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        String said = ((TextView) d.findViewById(android.R.id.message)).getText().toString();
+        assertTrue(said, said.contains("Grund\n") && said.contains("So behebst du es\n1. "));
+        d.getButton(android.app.AlertDialog.BUTTON_NEUTRAL).performClick();
+        tap(root, "Zufallskarte");
+        assertFalse("mit dem nächsten Lied ist die Störung vorbei", find(root, TextView.class, "Grund und Lösung").isShown());
     }
 
     private static Party.Player person(Filter g) {

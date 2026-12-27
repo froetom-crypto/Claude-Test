@@ -132,7 +132,7 @@ final class Update {
                     try {
                         a.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS));
                     } catch (ActivityNotFoundException e) {
-                        Toast.makeText(a, "Öffne bitte selbst die Einstellungen.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, "Die Einstellungen ließen sich nicht öffnen. Öffne sie selbst und suche dort nach „Automatische Sperre“.", Toast.LENGTH_LONG).show();
                     }
                 })
                 .setNegativeButton("Schließen", null)
@@ -154,7 +154,7 @@ final class Update {
                         a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName())));
                         offer(a); // wartet, wenn man zurückkommt
                     } catch (ActivityNotFoundException e) {
-                        Toast.makeText(a, "Dein Handy erlaubt das leider nicht.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, "Die Einstellung ließ sich nicht öffnen. Suche in den Einstellungen selbst nach „Unbekannte Apps installieren“.", Toast.LENGTH_LONG).show();
                     }
                 })
                 .setNegativeButton("Abbrechen", null);
@@ -178,7 +178,7 @@ final class Update {
                 install(app, percent -> main.post(() -> dialog.setMessage(percent + " %")), cancelled);
             } catch (IOException | RuntimeException e) {
                 Log.w("Kartendreher", "Update", e);
-                problem = "Die neue Version ließ sich nicht laden. Prüfe das Internet.\n\n(" + e.getMessage() + ")";
+                problem = "Die neue Version ließ sich nicht laden. Meist ist das Internet zu langsam oder weg.\n\nSo behebst du es: Prüfe WLAN oder mobile Daten, dann tippe auf „Noch einmal“.\n\n(" + e.getMessage() + ")";
             }
             String text = problem;
             main.post(() -> {
@@ -214,7 +214,7 @@ final class Update {
             }
             dialog.dismiss();
             if (samsung()) explainSamsung(a);
-            else explain(a, "Dein Handy hat die Installation nicht abgeschlossen und keinen Grund genannt. Vielleicht hat ein Schutzprogramm sie gestoppt.");
+            else explain(a, "Dein Handy hat die Installation nicht abgeschlossen und keinen Grund genannt. Vielleicht hat ein Schutzprogramm sie gestoppt.\n\nSo behebst du es: Tippe auf „Noch einmal“ und bestätige alle Fragen. Klappt das nicht, schalte das Schutzprogramm kurz aus oder nimm „Im Browser laden“.");
         }, 1000);
     }
 
@@ -228,7 +228,7 @@ final class Update {
                     try {
                         a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
                     } catch (ActivityNotFoundException e) {
-                        Toast.makeText(a, "Kein Browser gefunden.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(a, "Kein Browser gefunden. Installiere einen, zum Beispiel Chrome, und versuch es noch einmal.", Toast.LENGTH_LONG).show();
                     }
                 })
                 .setNeutralButton("Noch einmal", (d, w) -> start(a))
@@ -243,20 +243,20 @@ final class Update {
         String text;
         switch (status) {
             case PackageInstaller.STATUS_FAILURE_ABORTED:
-                text = "Die Installation wurde abgebrochen. Entweder wurde die letzte Frage nicht mit „Aktualisieren“ oder „Installieren“ bestätigt, oder Play Protect hat sie gestoppt.";
+                text = "Die Installation wurde abgebrochen. Entweder wurde die letzte Frage nicht mit „Aktualisieren“ oder „Installieren“ bestätigt, oder Play Protect hat sie gestoppt.\n\nSo behebst du es: Tippe auf „Noch einmal“ und bestätige die letzte Frage. Meldet sich Play Protect, wähle dort „Weitere Details“ und „Trotzdem installieren“.";
                 break;
             case PackageInstaller.STATUS_FAILURE_BLOCKED:
-                text = "Dein Handy hat die Installation blockiert, zum Beispiel durch Play Protect oder die automatische Sperre von Samsung.";
+                text = "Dein Handy hat die Installation blockiert, zum Beispiel durch Play Protect oder die automatische Sperre von Samsung.\n\nSo behebst du es: Schalte auf Samsung-Geräten die „Automatische Sperre“ kurz aus (Einstellungen, „Sicherheit und Datenschutz“) und tippe auf „Noch einmal“.";
                 break;
             case PackageInstaller.STATUS_FAILURE_CONFLICT:
             case PackageInstaller.STATUS_FAILURE_INCOMPATIBLE:
-                text = "Die neue Version passt nicht zur installierten.";
+                text = "Die neue Version passt nicht zur installierten.\n\nSo behebst du es: Lade sie über „Im Browser laden“. Lässt sie sich auch so nicht installieren, lösche den Kartendreher und installiere ihn neu. Dabei gehen eine laufende Partie und deine Einstellungen verloren.";
                 break;
             case PackageInstaller.STATUS_FAILURE_STORAGE:
-                text = "Auf dem Handy ist zu wenig Speicher frei.";
+                text = "Auf dem Gerät ist zu wenig Speicher frei.\n\nSo behebst du es: Lösche ein paar Videos oder Apps, die du nicht brauchst, und tippe auf „Noch einmal“.";
                 break;
             default:
-                text = "Android konnte die neue Version nicht installieren.";
+                text = "Android konnte die neue Version nicht installieren.\n\nSo behebst du es: Starte das Gerät neu und tippe auf „Noch einmal“. Hilft das nicht, nimm „Im Browser laden“.";
         }
         return text + "\n\n(Code " + status + (detail == null ? "" : ": " + detail) + ")";
     }

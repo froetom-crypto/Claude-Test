@@ -7,14 +7,16 @@ import android.widget.ScrollView;
 
 /**
  * Karte und Bedienung: hochkant untereinander, quer nebeneinander; dazu die Zeitreihe über die ganze Breite. Entscheidend ist nur die Form der Fläche,
- * so passt es auch auf Tablets, Faltgeräten und im geteilten Bildschirm. Was nicht hineinpasst, lässt sich schieben.
+ * so passt es auch auf Tablets, Faltgeräten und im geteilten Bildschirm. Wird es eng, schrumpft die Bedienung (Shrink).
  */
 final class GameLayout extends ViewGroup {
     private static final int PHONE_PADDING = 24, WIDE_PADDING = 12, WIDEST = 560, BAR = 8, GAP = 10;
-    private final View stage, line;
+    private final View stage;
+    private final Timeline line;
     private final ScrollView scroll;
+    private final Shrink controls;
 
-    GameLayout(Context c, View stage, View line, View controls) {
+    GameLayout(Context c, View stage, Timeline line, View controls) {
         super(c);
         this.line = line;
         this.stage = stage;
@@ -23,7 +25,8 @@ final class GameLayout extends ViewGroup {
         scroll.setScrollBarStyle(SCROLLBARS_OUTSIDE_OVERLAY);
         scroll.setPadding(0, 0, dp(BAR), 0); // der Balken liegt neben den Knöpfen, im Rand
         setClipChildren(false);
-        scroll.addView(controls, new LayoutParams(-1, -2));
+        this.controls = new Shrink(c, controls);
+        scroll.addView(this.controls, new LayoutParams(-1, -2));
         addView(stage);
         addView(line);
         addView(scroll);
@@ -42,15 +45,18 @@ final class GameLayout extends ViewGroup {
         setMeasuredDimension(w, h);
         int pad = dp(wide(w, h) ? WIDE_PADDING : PHONE_PADDING), inW = Math.max(0, w - 2 * pad), inH = Math.max(0, h - 2 * pad);
         if (line.getVisibility() != GONE) {
+            line.most((int) (h * 0.32f));
             line.measure(MeasureSpec.makeMeasureSpec(inW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((int) (h * (wide(w, h) ? 0.19f : 0.115f)), MeasureSpec.AT_MOST));
             inH = Math.max(0, inH - line.getMeasuredHeight() - dp(GAP));
         }
         if (wide(w, h)) {
             int right = Math.min(dp(WIDEST), (inW - pad) / 2);
+            controls.room(inH);
             measure(scroll, right + dp(BAR), inH, MeasureSpec.AT_MOST);
             measure(stage, Math.max(0, inW - pad - right), inH, MeasureSpec.EXACTLY);
         } else {
             int both = Math.min(dp(WIDEST), inW);
+            controls.room(inH * 3 / 5);
             measure(scroll, both + dp(BAR), inH * 3 / 5, MeasureSpec.AT_MOST);
             measure(stage, both, Math.max(0, inH - scroll.getMeasuredHeight()), MeasureSpec.EXACTLY);
         }

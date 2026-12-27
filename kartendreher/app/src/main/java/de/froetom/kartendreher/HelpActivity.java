@@ -50,7 +50,7 @@ public class HelpActivity extends Activity {
 
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(base);
-        Screen.fit(this, base);
+        Screen.fit(this, base, Screen.READ);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -152,7 +152,7 @@ public class HelpActivity extends Activity {
     }
 
     private void sorry() {
-        Toast.makeText(this, "Die Anleitung lässt sich gerade nicht öffnen.", Toast.LENGTH_LONG).show();
+        Toast.makeText(this, "Die Anleitung lässt sich nicht öffnen: Teile der App fehlen. Installiere den Kartendreher neu, einfach über den alten.", Toast.LENGTH_LONG).show();
         finish();
     }
 

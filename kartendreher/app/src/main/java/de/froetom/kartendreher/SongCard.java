@@ -56,9 +56,9 @@ final class SongCard extends FrameLayout {
         addView(back);
         front = new LinearLayout(c);
         front.setOrientation(LinearLayout.VERTICAL);
-        artist = text("sans-serif-medium", 10, 30);
-        year = text("sans-serif-black", 22, 120);
-        title = text("sans-serif-medium", 10, 30);
+        artist = text("sans-serif-medium", 6, 30);
+        year = text("sans-serif-black", 10, 120);
+        title = text("sans-serif-medium", 6, 30);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.ITALIC));
         head = small();
         known = small();

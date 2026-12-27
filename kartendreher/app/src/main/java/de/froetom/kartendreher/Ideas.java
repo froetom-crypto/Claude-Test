@@ -138,12 +138,12 @@ final class Ideas {
             try {
                 job.run();
             } catch (IOException | JSONException e) {
-                problem = problem(e, "Das hat nicht geklappt. Hast du Internet? Versuch es noch einmal.");
+                problem = problem(e, "Das hat nicht geklappt. Meist fehlt das Internet. Hast du Internet? Prüfe WLAN oder mobile Daten und versuch es noch einmal.");
             }
             try {
                 all = new JSONObject(http.send("GET", URL, device, null)).getJSONArray("ideas");
             } catch (IOException | JSONException e) {
-                if (problem.isEmpty()) problem = problem(e, "Die Pinnwand lädt gerade nicht. Hast du Internet?");
+                if (problem.isEmpty()) problem = problem(e, "Die Pinnwand lädt gerade nicht. Hast du Internet? Prüfe WLAN oder mobile Daten und öffne „Ideen“ dann neu.");
             }
             String said = problem;
             JSONArray fresh = all;
@@ -159,8 +159,8 @@ final class Ideas {
     private static String problem(Exception e, String otherwise) {
         Log.w("Kartendreher", "Pinnwand", e);
         int code = e instanceof Refused ? ((Refused) e).code : 0;
-        return code == 429 ? "Gerade sind genug Zettel angepinnt. Versuch es später noch einmal."
-                : code == 404 ? "Dieser Zettel hängt nicht mehr." : otherwise;
+        return code == 429 ? "Von diesem Gerät kamen gerade sehr viele Zettel. Das ist begrenzt. Warte etwas und versuch es später noch einmal."
+                : code == 404 ? "Dieser Zettel hängt nicht mehr. Er wurde schon abgenommen, du musst nichts tun." : otherwise;
     }
 
     private void busy(boolean on) {

@@ -10,7 +10,6 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
-import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -40,10 +39,11 @@ final class PartyView extends LinearLayout {
     }
 
     static final int HOLD = 700;
+    private static final int PILL = 15, SPACE = 3;
 
     private final Host host;
-    private final LinearLayout scores, actions;
-    private final HorizontalScrollView scoreScroll;
+    private final Flow scores;
+    private final LinearLayout actions;
     final Timeline line; // liegt außerhalb, über die ganze Breite (GameLayout)
     private final TextView prompt;
     private Party party;
@@ -54,8 +54,8 @@ final class PartyView extends LinearLayout {
         super(c);
         this.host = host;
         setOrientation(VERTICAL);
-        scores = new LinearLayout(c);
-        scoreScroll = scroll(scores);
+        scores = new Flow(c);
+        addView(scores, new LayoutParams(-1, -2));
         prompt = new TextView(c);
         prompt.setTextSize(19);
         prompt.setTextColor(Color.WHITE);
@@ -69,13 +69,28 @@ final class PartyView extends LinearLayout {
         addView(actions);
     }
 
-    private HorizontalScrollView scroll(View inside) {
-        HorizontalScrollView s = new HorizontalScrollView(getContext());
-        s.setFillViewport(true);
-        s.setHorizontalScrollBarEnabled(false);
-        s.addView(inside, new HorizontalScrollView.LayoutParams(-2, -2));
-        addView(s, new LayoutParams(-1, -2));
-        return s;
+    /** Alle Punktestände sollen nebeneinander passen: notfalls kleinere Schrift, dann eine zweite Zeile. */
+    @Override protected void onMeasure(int ws, int hs) {
+        size(1);
+        int width = 0;
+        for (int i = 0; i < scores.getChildCount(); i++) {
+            View v = scores.getChildAt(i);
+            v.measure(0, 0);
+            width += v.getMeasuredWidth() + dp(2 * SPACE);
+        }
+        if (width > MeasureSpec.getSize(ws)) size(Math.max(0.7f, (float) MeasureSpec.getSize(ws) / width - 0.02f));
+        super.onMeasure(ws, hs);
+    }
+
+    private void size(float scale) {
+        for (int i = 0; i < scores.getChildCount(); i++) {
+            TextView t = (TextView) scores.getChildAt(i);
+            t.setTextSize(PILL * scale);
+            int x = Math.round(dp(12) * scale), y = Math.round(dp(6) * scale);
+            t.setPadding(x, y, x, y);
+            t.forceLayout();
+        }
+        scores.forceLayout();
     }
 
     void show(Party p) {
@@ -86,25 +101,21 @@ final class PartyView extends LinearLayout {
     void refresh() {
         if (party == null) return;
         scores.removeAllViews();
-        View active = null;
         for (int i = 0; i < party.players.size(); i++) {
             Party.Player p = party.players.get(i);
             TextView t = pill(p.name + (p.filter == Filter.ALL ? "" : " · " + p.filter.brief()) + "\n" + p.score() + "  ●" + p.coins, i == party.turn ? SongCard.YELLOW : 0x55FFFFFF, i == party.turn);
             t.setContentDescription(p.name + (p.filter == Filter.ALL ? "" : ", " + p.filter.label) + ": " + p.years.size() + " von " + p.goal + " Karten, " + coins(p.coins) + (i == party.turn ? ", ist dran" : ""));
             t.setOnClickListener(v -> host.chooseProfile(p));
             scores.addView(t);
-            if (i == party.turn) active = t;
         }
         line.clear();
         actions.removeAllViews();
         Party.Player now = party.current();
         boolean choosing = party.phase == Party.Phase.PLACE || party.phase == Party.Phase.VETO;
-        View chosen = null;
         for (int i = 0; i <= now.years.size(); i++) {
             if (choosing) {
                 TextView s = slot(i);
                 line.add(s, true);
-                if (i == party.slot) chosen = s;
             }
             if (i < now.years.size()) line.add(yearCard(now.years.get(i)), false);
         }
@@ -114,6 +125,7 @@ final class PartyView extends LinearLayout {
                 action("Lied abspielen", SongCard.YELLOW, SongCard.PINK, host::drawSong);
                 if (party.canBuy()) action("Karte kaufen (3 Münzen)", 0, SongCard.CYAN, () -> party.buy(host.drawYear()));
                 LinearLayout filter = new LinearLayout(getContext());
+                filter.setBaselineAligned(false);
                 filter.addView(button("♫ Lieder: " + host.hits(), 0, SongCard.LIME, host::chooseHits), new LayoutParams(0, -2, 1));
                 Button age = button(now.filter.button(), 0, SongCard.VIOLET, () -> host.chooseProfile(now));
                 age.setContentDescription("Spielprofil von " + now.name + " ändern");
@@ -153,17 +165,13 @@ final class PartyView extends LinearLayout {
         }
         if (party.phase != Party.Phase.VETO) { // beim Veto nur, was man dann braucht
             LinearLayout row = new LinearLayout(getContext());
+            row.setBaselineAligned(false);
             Button leave = button("Zum Start", 0, Color.TRANSPARENT, host::leave);
             leave.setContentDescription("Zum Start, die Partie wird gespeichert");
             row.addView(leave, new LayoutParams(0, -2, 1));
             if (party.phase != Party.Phase.OVER) row.addView(button("Partie löschen", 0, Color.TRANSPARENT, host::askDelete), new LayoutParams(0, -2, 1));
             actions.addView(row, new LayoutParams(-1, -2));
         }
-        View goal = active, spot = chosen;
-        post(() -> {
-            if (goal != null) scoreScroll.smoothScrollTo(Math.max(0, goal.getLeft() - dp(24)), 0);
-            if (spot != null) line.reveal(spot);
-        });
     }
 
     private void celebrate() {
@@ -301,7 +309,7 @@ final class PartyView extends LinearLayout {
     private TextView pill(String s, int border, boolean bold) {
         TextView t = new TextView(getContext());
         t.setText(s);
-        t.setTextSize(15);
+        t.setTextSize(PILL);
         t.setTextColor(Color.WHITE);
         t.setGravity(Gravity.CENTER);
         t.setMaxLines(2);
@@ -314,7 +322,7 @@ final class PartyView extends LinearLayout {
         t.setBackground(g);
         t.setPadding(dp(12), dp(6), dp(12), dp(6));
         LayoutParams lp = new LayoutParams(-2, -2);
-        lp.setMarginEnd(dp(8));
+        lp.setMargins(dp(SPACE), dp(SPACE), dp(SPACE), dp(SPACE));
         t.setLayoutParams(lp);
         return t;
     }
