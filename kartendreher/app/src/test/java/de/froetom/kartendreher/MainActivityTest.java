@@ -1104,6 +1104,7 @@ public class MainActivityTest {
         for (String g : Genre.NAMES.keySet()) assertTrue(g, deck.count(all, Filter.ALL.with(g)) >= 40);
         Filter two = Filter.of(Filter.ALL.with("MV").toString());
         assertEquals("Hard Rock & Metal +1", two.brief());
+        assertEquals("Hard Rock & Metal, Schlager", Genre.all("MV"));
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (int i = 0; i < 200; i++) {
             String key = deck.draw(all, k -> false, person(two));

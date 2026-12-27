@@ -37,7 +37,8 @@ final class Genre {
 
     static String all(String letters) {
         StringBuilder s = new StringBuilder();
-        for (String l : letters.split("")) s.append(s.length() == 0 ? "" : ", ").append(NAMES.get(l));
+        // Nicht split(""): Android 8 liefert dabei vorn einen leeren Eintrag
+        for (int i = 0; i < letters.length(); i++) s.append(i == 0 ? "" : ", ").append(NAMES.get(letters.substring(i, i + 1)));
         return s.toString();
     }
 }
