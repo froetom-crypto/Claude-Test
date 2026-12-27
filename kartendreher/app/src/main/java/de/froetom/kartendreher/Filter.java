@@ -35,6 +35,7 @@ final class Filter {
     }
 
     static Filter own(int from, int to, int gap, boolean easy) {
+        if (from <= FIRST && to >= LAST && gap == 0 && !easy) return ALL;
         return new Filter(from + "," + to + "," + gap + "," + (easy ? 1 : 0), "Eigener Filter", "", from, to, gap, easy);
     }
 
@@ -70,7 +71,7 @@ final class Filter {
 
     /** Für den Knopf. */
     String button() {
-        return isOwn() ? brief() : this == ALL ? "Alter?" : this == BOOMER ? brief() : "Gen " + brief();
+        return isOwn() ? brief() : this == ALL ? "Profil" : this == BOOMER ? brief() : "Gen " + brief();
     }
 
     @Override public String toString() {

@@ -37,7 +37,7 @@ final class Ceremony extends Dialog {
         return last < 0 ? r.nextInt(SHOWS) : (last + 1 + r.nextInt(SHOWS - 1)) % SHOWS;
     }
 
-    /** Reihenfolge: Wer gewonnen hat, dann nach Karten, bei Gleichstand nach Münzen. */
+    /** Reihenfolge: Wer gewonnen hat, dann wem am wenigsten Karten zum Ziel fehlen, bei Gleichstand nach Münzen. */
     static List<Integer> ranking(Party p) {
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < p.players.size(); i++) order.add(i);
@@ -46,8 +46,12 @@ final class Ceremony extends Dialog {
     }
 
     private static int compare(Party p, int a, int b) {
-        int years = p.players.get(b).years.size() - p.players.get(a).years.size();
-        return years != 0 ? years : p.players.get(b).coins - p.players.get(a).coins;
+        int missing = missing(p.players.get(a)) - missing(p.players.get(b));
+        return missing != 0 ? missing : p.players.get(b).coins - p.players.get(a).coins;
+    }
+
+    private static int missing(Party.Player p) {
+        return p.goal - p.years.size();
     }
 
     /** Platz je Stelle in ranking; Gleichstand teilt sich den Platz. */
@@ -166,6 +170,7 @@ final class Ceremony extends Dialog {
         }
 
         private String cards(int rank) {
+            for (Party.Player p : party.players) if (p.goal != Party.GOAL) return party.players.get(order.get(rank)).score();
             int n = party.players.get(order.get(rank)).years.size();
             return n + (n == 1 ? " Karte" : " Karten");
         }

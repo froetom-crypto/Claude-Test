@@ -6,8 +6,8 @@ android {
         applicationId 'de.froetom.kartendreher'
         minSdk 26
         targetSdk 34
-        versionCode 37
-        versionName '1.9.18'
+        versionCode 38
+        versionName '1.9.19'
     }
     testOptions { unitTests { includeAndroidResources = true } }
     compileOptions {

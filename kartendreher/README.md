@@ -55,7 +55,7 @@ Beim Auflösen zeigt `SongCard.judge` das Urteil: grüner Haken mit Konfetti, pi
 
 ### Generationen
 
-`Filter.java`: Welche Lieder jemand bekommt. Voreinstellungen: Babyboomer nur bis 2010, X nur bis 2015, Y und Z alle. Alpha (ab 2013 geboren) bekommt eine kleine Auswahl sehr bekannter Lieder aus allen Jahrzehnten (`assets/kinder.json`, von Hand zusammengestellt, unabhängig von der gewählten Ausgabe), möglichst mit zehn Jahren Abstand zu allen Karten, die das Kind schon hat (`Deck.pick`), notfalls weniger. „Eigener Filter“ öffnet Regler für ältestes und neuestes Jahr, Abstand und bekannte Hits.
+`Filter.java`: Welche Lieder jemand bekommt. Voreinstellungen: Babyboomer nur bis 2010, X nur bis 2015, Y und Z alle. Alpha (ab 2013 geboren) bekommt eine kleine Auswahl sehr bekannter Lieder aus allen Jahrzehnten (`assets/kinder.json`, von Hand zusammengestellt, unabhängig von der gewählten Ausgabe), möglichst mit zehn Jahren Abstand zu allen Karten, die das Kind schon hat (`Deck.pick`), notfalls weniger. Im Spielprofil (`askProfile`) steht beides zusammen: Generation wählen oder Regler für ältestes und neuestes Jahr, Abstand und bekannte Hits schieben. Dazu je Person die Karten bis zum Sieg (3 bis 15, sonst 10). Die Siegerehrung ordnet danach, wem am wenigsten Karten fehlen.
 
 Gewählt wird neben dem Namen oder in der Partie über den violetten Knopf bzw. das Namensfeld; gilt ab dem nächsten Lied, auch für gekaufte Karten. Sind die erlaubten Lieder durch, beginnen sie von vorn; passt in der Ausgabe gar keins, gelten alle. Vorgeladen wird passend zu denen, die als Nächste dran sind.
 

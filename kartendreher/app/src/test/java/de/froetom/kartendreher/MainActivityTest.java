@@ -1152,17 +1152,17 @@ public class MainActivityTest {
         ((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         wait(1);
         View party = find(root, PartyView.class, null);
-        tap(party, "Alter?");
-        shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(6);
-        wait(1);
+        tap(party, "Profil");
         android.app.AlertDialog own = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
         View box = own.getWindow().getDecorView();
         List<android.widget.SeekBar> bars = new ArrayList<>();
         ViewGroup column = (ViewGroup) find(box, TextView.class, "Älteste Lieder: egal").getParent();
         for (int i = 0; i < column.getChildCount(); i++) if (column.getChildAt(i) instanceof android.widget.SeekBar) bars.add((android.widget.SeekBar) column.getChildAt(i));
-        bars.get(1).setProgress(4); // bis 1970
-        bars.get(0).setProgress(6); // ab 1980 schiebt das Ende mit
-        bars.get(2).setProgress(3);
+        bars.get(0).setProgress(2); // beginnt bei drei Karten
+        bars.get(2).setProgress(4); // bis 1970
+        bars.get(1).setProgress(6); // ab 1980 schiebt das Ende mit
+        bars.get(3).setProgress(3);
+        assertTrue(find(box, TextView.class, "Karten bis zum Sieg: 5") != null);
         assertTrue(find(box, TextView.class, "ab 1980") != null);
         assertTrue(find(box, TextView.class, "bis 1990") != null);
         assertTrue(find(box, TextView.class, "möglichst 3 Jahre") != null);
@@ -1171,7 +1171,8 @@ public class MainActivityTest {
         wait(1);
         Filter f = Party.load(prefs.getString("party", "")).players.get(0).filter;
         assertEquals(Filter.own(1980, 1990, 3, false), f);
-        assertTrue(find(party, TextView.class, "Anna · 1980–1990") != null);
+        assertTrue(find(party, TextView.class, "Anna · 1980–1990\n1/5 Karten") != null);
+        assertTrue(find(party, TextView.class, "Ben\n1/10 Karten") != null);
         tap(party, "Lied abspielen");
         wait(1);
         int year = Party.load(prefs.getString("party", "")).year;
@@ -1270,18 +1271,28 @@ public class MainActivityTest {
         View root = Robolectric.buildActivity(MainActivity.class).setup().get().getWindow().getDecorView();
         tap(root, "Partie mit Punkten");
         android.app.AlertDialog who = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        tap(who.getWindow().getDecorView(), "Alter?");
-        android.app.AlertDialog pick = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
-        org.robolectric.Shadows.shadowOf(pick).clickOnItem(3);
+        tap(who.getWindow().getDecorView(), "Profil");
+        android.app.AlertDialog profile = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        tap(profile.getWindow().getDecorView(), "Generation wählen");
+        shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(3);
+        wait(1);
+        find(profile.getWindow().getDecorView(), android.widget.SeekBar.class, null).setProgress(4);
+        profile.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         wait(1);
         who.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         wait(1);
         assertEquals(Filter.Y, Party.load(prefs.getString("party", "")).players.get(0).filter);
+        assertEquals(7, Party.load(prefs.getString("party", "")).players.get(0).goal);
         assertEquals("Y\n", prefs.getString("generations", ""));
+        assertEquals("7\n10", prefs.getString("goals", ""));
         View party = find(root, PartyView.class, null);
         assertTrue(find(party, TextView.class, "Anna · Y") != null);
         tap(party, "Gen Y"); // mitten in der Partie ändern
-        org.robolectric.Shadows.shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(5);
+        profile = (android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog();
+        tap(profile.getWindow().getDecorView(), "Generation Y");
+        shadowOf((android.app.AlertDialog) org.robolectric.shadows.ShadowDialog.getLatestDialog()).clickOnItem(5);
+        wait(1);
+        profile.getButton(android.app.AlertDialog.BUTTON_POSITIVE).performClick();
         wait(1);
         assertEquals(Filter.ALPHA, Party.load(prefs.getString("party", "")).players.get(0).filter);
         assertTrue(find(party, TextView.class, "Gen Alpha") != null);

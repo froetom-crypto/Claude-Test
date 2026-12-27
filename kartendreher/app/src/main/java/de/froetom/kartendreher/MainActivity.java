@@ -425,9 +425,8 @@ public class MainActivity extends ComponentActivity {
         }
 
         @Override public String hits() { return deck.shortLabel(); }
-        @Override public void chooseFilter(Party.Player p) {
-            askFilter(p.name, p.filter, f -> {
-                p.filter = f;
+        @Override public void chooseProfile(Party.Player p) {
+            askProfile(p.name, p, () -> {
                 changed();
                 partyView.refresh();
             });
@@ -484,7 +483,7 @@ public class MainActivity extends ComponentActivity {
         TextView info = text(16);
         info.setGravity(Gravity.START);
         info.setPadding(0, dp(8), 0, dp(8));
-        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat, gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Wähle neben dem Namen die Generation. Kinder bekommen dann sehr bekannte Lieder mit viel Abstand zwischen den Jahren, Ältere keine ganz neuen. Oder stelle mit Reglern einen eigenen Filter ein.");
+        info.setText("Alle bekommen eine Startkarte und zwei Münzen. Wer zuerst zehn Karten hat (oder so viele, wie im Profil steht), gewinnt. Legt das Handy in die Mitte: Wer Veto einlegen will, haut zuerst auf das eigene Farbfeld. Veto oder ein anderes Lied kosten eine Münze. Eine Münze gibt es, wenn du Titel und Interpret weißt.\n\nFür faire Runden: Tippe neben dem Namen auf „Profil“. Dort wählst du die Generation oder stellst selbst ein, welche Lieder kommen und wie viele Karten zum Sieg reichen.");
         Button hits = button("♫ Lieder: " + deck.shortLabel(), null);
         hits.setOnClickListener(v -> askEdition(() -> hits.setText("♫ Lieder: " + deck.shortLabel())));
         style(hits, Color.TRANSPARENT, SongCard.LIME, TEXT);
@@ -492,9 +491,14 @@ public class MainActivity extends ComponentActivity {
         list.addView(info);
         LinearLayout names = column();
         list.addView(names);
-        String[] last = prefs().getString("names", "").split("\n"), ages = prefs().getString("generations", "").split("\n", -1);
-        for (int i = 0; i < Math.max(2, last.length); i++) addName(names, i < last.length ? last[i] : "", i < ages.length ? Filter.of(ages[i]) : Filter.ALL);
-        Button more = button("+ Person dazu", v -> addName(names, "", Filter.ALL).requestFocus());
+        String[] last = prefs().getString("names", "").split("\n"), ages = prefs().getString("generations", "").split("\n", -1), goals = prefs().getString("goals", "").split("\n");
+        for (int i = 0; i < Math.max(2, last.length); i++) {
+            Party.Player p = new Party.Player("");
+            if (i < ages.length) p.filter = Filter.of(ages[i]);
+            if (i < goals.length && !goals[i].isEmpty()) p.goal = Integer.parseInt(goals[i]);
+            addName(names, i < last.length ? last[i] : "", p);
+        }
+        Button more = button("+ Person dazu", v -> addName(names, "", new Party.Player("")).requestFocus());
         list.addView(more, new LinearLayout.LayoutParams(-1, -2));
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
@@ -505,33 +509,36 @@ public class MainActivity extends ComponentActivity {
                 .setNegativeButton("Abbrechen", null)
                 .show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            List<String> chosen = new ArrayList<>(), filters = new ArrayList<>();
+            List<String> chosen = new ArrayList<>(), filters = new ArrayList<>(), aims = new ArrayList<>();
+            List<Party.Player> profiles = new ArrayList<>();
             for (int i = 0; i < names.getChildCount(); i++) {
                 String n = ((EditText) ((ViewGroup) names.getChildAt(i)).getChildAt(0)).getText().toString().trim();
                 if (n.isEmpty()) continue;
                 chosen.add(n);
-                filters.add(names.getChildAt(i).getTag().toString());
+                Party.Player p = (Party.Player) names.getChildAt(i).getTag();
+                profiles.add(p);
+                filters.add(p.filter.toString());
+                aims.add("" + p.goal);
             }
             if (chosen.size() < 2) {
                 Toast.makeText(this, "Trage mindestens zwei Namen ein.", Toast.LENGTH_LONG).show();
                 return;
             }
             List<Integer> years = new ArrayList<>();
-            for (int i = 0; i < chosen.size(); i++) {
-                Party.Player p = new Party.Player(chosen.get(i));
-                p.filter = Filter.of(filters.get(i));
-                years.add(cards.get(deck.drawSilent(songs.keySet(), p)).optInt(4));
-            }
+            for (Party.Player p : profiles) years.add(cards.get(deck.drawSilent(songs.keySet(), p)).optInt(4));
             party = Party.start(chosen, years);
-            for (int i = 0; i < chosen.size(); i++) party.players.get(i).filter = Filter.of(filters.get(i));
-            prefs().edit().putString("names", String.join("\n", chosen)).putString("generations", String.join("\n", filters)).putString("party", party.save()).apply();
+            for (int i = 0; i < profiles.size(); i++) {
+                party.players.get(i).filter = profiles.get(i).filter;
+                party.players.get(i).goal = profiles.get(i).goal;
+            }
+            prefs().edit().putString("names", String.join("\n", chosen)).putString("generations", String.join("\n", filters)).putString("goals", String.join("\n", aims)).putString("party", party.save()).apply();
             dialog.dismiss();
             enterParty();
         });
     }
 
-    /** Eine Zeile: Name und Filter (steht als Tag an der Zeile). */
-    private EditText addName(LinearLayout names, String name, Filter f) {
+    /** Eine Zeile: Name und Spielprofil (steht als Tag an der Zeile, ohne Namen). */
+    private EditText addName(LinearLayout names, String name, Party.Player profile) {
         EditText e = new EditText(this);
         e.setHint("Name " + (names.getChildCount() + 1));
         e.setText(name);
@@ -542,67 +549,71 @@ public class MainActivity extends ComponentActivity {
         e.setFilters(new InputFilter[] {new InputFilter.LengthFilter(14)});
         LinearLayout line = new LinearLayout(this);
         line.setGravity(Gravity.CENTER_VERTICAL);
-        line.setTag(f);
+        line.setTag(profile);
         line.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
-        Button age = button(f.button(), null);
-        age.setOnClickListener(v -> askFilter(e.getText().toString().trim(), (Filter) line.getTag(), x -> {
-            line.setTag(x);
-            age.setText(x.button());
-        }));
+        Button age = button(profile.filter.button(), null);
+        age.setOnClickListener(v -> askProfile(e.getText().toString().trim(), profile, () -> age.setText(profile.filter.button())));
         style(age, Color.TRANSPARENT, SongCard.VIOLET, TEXT);
         line.addView(age, new LinearLayout.LayoutParams(-2, -2));
         names.addView(line, new LinearLayout.LayoutParams(-1, -2));
         return e;
     }
 
-    private void askFilter(String name, Filter now, java.util.function.Consumer<Filter> done) {
+    private void askGeneration(Filter now, java.util.function.Consumer<Filter> done) {
         Filter[] all = Filter.PRESETS;
-        String[] items = new String[all.length + 1];
+        String[] items = new String[all.length];
         for (int i = 0; i < all.length; i++) items[i] = all[i].label + (all[i].born.isEmpty() ? "" : " (" + all[i].born + ")") + "\n" + all[i].songs();
-        items[all.length] = "Eigener Filter\n" + (now.isOwn() ? now.songs() : "Mit Reglern einstellen");
         new AlertDialog.Builder(this)
-                .setTitle(name.isEmpty() ? "Welche Generation?" : name + ": Welche Generation?")
-                .setSingleChoiceItems(items, now.isOwn() ? all.length : java.util.Arrays.asList(all).indexOf(now), (d, i) -> {
+                .setTitle("Welche Generation?")
+                .setSingleChoiceItems(items, java.util.Arrays.asList(all).indexOf(now), (d, i) -> {
                     d.dismiss();
-                    if (i < all.length) done.accept(all[i]);
-                    else askOwnFilter(name, now, done);
+                    done.accept(all[i]);
                 })
                 .setNegativeButton("Abbrechen", null)
                 .show();
     }
 
-    /** Regler, vorbelegt mit dem, was gerade gilt. */
-    private void askOwnFilter(String name, Filter now, java.util.function.Consumer<Filter> done) {
+    /** Karten bis zum Sieg und welche Lieder kommen: Generation wählen oder die Regler schieben. */
+    private void askProfile(String name, Party.Player p, Runnable done) {
         LinearLayout box = column();
         box.setPadding(dp(20), dp(8), dp(20), 0);
+        TextView goalText = text(16), fromText = text(16), toText = text(16), gapText = text(16), count = text(16);
+        // Wer schon Karten hat, braucht mindestens noch eine. Wer am Ziel ist, bleibt es.
+        int least = p.done() ? p.goal : Math.max(Party.LEAST_GOAL, p.years.size() + 1);
+        // Zählt ab null: Mit setMin rechnet Android 8 beim Schieben falsch.
+        SeekBar goal = slider(box, goalText, Math.max(Party.MOST_GOAL, least) - least, p.goal - least);
+        goal.setEnabled(!p.done());
+        Button generation = button("", null);
+        style(generation, Color.TRANSPARENT, SongCard.VIOLET, TEXT);
+        box.addView(generation, new LinearLayout.LayoutParams(-1, -2));
         int steps = (Filter.LAST - Filter.FIRST) / Filter.STEP;
-        TextView fromText = text(16), toText = text(16), gapText = text(16), count = text(16);
-        SeekBar from = slider(box, fromText, steps, (now.from - Filter.FIRST) / Filter.STEP);
-        SeekBar to = slider(box, toText, steps, (now.to - Filter.FIRST) / Filter.STEP);
-        SeekBar gap = slider(box, gapText, Filter.MOST_GAP, now.gap);
+        SeekBar from = slider(box, fromText, steps, 0), to = slider(box, toText, steps, steps), gap = slider(box, gapText, Filter.MOST_GAP, 0);
         CheckBox easy = new CheckBox(this);
         easy.setText("Nur sehr bekannte Hits");
         easy.setTextSize(16);
         easy.setTextColor(TEXT);
         easy.setMinHeight(dp(48));
-        easy.setChecked(now.easy);
         box.addView(easy);
         count.setPadding(0, dp(8), 0, 0);
         box.addView(count);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle(name.isEmpty() ? "Eigener Filter" : "Filter für " + name)
+                .setTitle(name.isEmpty() ? "Spielprofil" : "Spielprofil: " + name)
                 .setView(scroll)
                 .setPositiveButton("Fertig", null)
                 .setNegativeButton("Abbrechen", null)
                 .show();
-        java.util.function.Supplier<Filter> chosen = () -> Filter.own(Filter.FIRST + from.getProgress() * Filter.STEP, Filter.FIRST + to.getProgress() * Filter.STEP, gap.getProgress(), easy.isChecked());
+        Filter[] chosen = {p.filter};
+        boolean[] setting = {false}; // Die Regler folgen gerade der Generation
         Runnable show = () -> {
-            Filter f = chosen.get();
+            Filter f = chosen[0];
+            goalText.setText("Karten bis zum Sieg: " + (least + goal.getProgress()));
+            generation.setText(f.isOwn() ? "Eigene Lieder-Auswahl" : f == Filter.ALL ? "Generation wählen" : f.label);
             fromText.setText(f.from == Filter.FIRST ? "Älteste Lieder: egal" : "Älteste Lieder: ab " + f.from);
             toText.setText(f.to == Filter.LAST ? "Neueste Lieder: egal" : "Neueste Lieder: bis " + f.to);
             gapText.setText(f.gap == 0 ? "Abstand zwischen den Karten: egal" : "Abstand zwischen den Karten: möglichst " + f.gap + (f.gap == 1 ? " Jahr" : " Jahre"));
+            goal.setContentDescription(goalText.getText());
             from.setContentDescription(fromText.getText());
             to.setContentDescription(toText.getText());
             gap.setContentDescription(gapText.getText());
@@ -610,27 +621,50 @@ public class MainActivity extends ComponentActivity {
             count.setText((n == 1 ? "1 Lied passt" : n + " Lieder passen") + (n < 30 ? ". Das sind wenige, sie wiederholen sich bald." : "."));
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(n > 0);
         };
-        SeekBar.OnSeekBarChangeListener moved = new SeekBar.OnSeekBarChangeListener() {
+        Runnable moved = () -> {
+            if (setting[0]) return;
+            chosen[0] = Filter.own(Filter.FIRST + from.getProgress() * Filter.STEP, Filter.FIRST + to.getProgress() * Filter.STEP, gap.getProgress(), easy.isChecked());
+            show.run();
+        };
+        java.util.function.Consumer<Filter> preset = f -> {
+            setting[0] = true;
+            from.setProgress((f.from - Filter.FIRST) / Filter.STEP);
+            to.setProgress((f.to - Filter.FIRST) / Filter.STEP);
+            gap.setProgress(f.gap);
+            easy.setChecked(f.easy);
+            setting[0] = false;
+            chosen[0] = f;
+            show.run();
+        };
+        preset.accept(p.filter);
+        SeekBar.OnSeekBarChangeListener slide = new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar s, int value, boolean user) {
+                if (setting[0]) return;
+                if (s == goal) {
+                    show.run();
+                    return;
+                }
                 // Mindestens zehn Jahre dazwischen: Ein Regler schiebt den anderen mit.
                 if (s == from && value > steps - 2) from.setProgress(steps - 2);
                 else if (s == to && value < 2) to.setProgress(2);
                 else if (s == from && to.getProgress() < value + 2) to.setProgress(value + 2);
                 else if (s == to && from.getProgress() > value - 2) from.setProgress(value - 2);
-                show.run();
+                moved.run();
             }
 
             @Override public void onStartTrackingTouch(SeekBar s) { }
 
             @Override public void onStopTrackingTouch(SeekBar s) { }
         };
-        for (SeekBar s : new SeekBar[] {from, to, gap}) s.setOnSeekBarChangeListener(moved);
-        easy.setOnCheckedChangeListener((b, on) -> show.run());
+        for (SeekBar s : new SeekBar[] {goal, from, to, gap}) s.setOnSeekBarChangeListener(slide);
+        easy.setOnCheckedChangeListener((b, on) -> moved.run());
+        generation.setOnClickListener(v -> askGeneration(chosen[0], preset));
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             dialog.dismiss();
-            done.accept(chosen.get());
+            p.filter = chosen[0];
+            p.goal = least + goal.getProgress();
+            done.run();
         });
-        show.run();
     }
 
     private SeekBar slider(LinearLayout box, TextView label, int max, int value) {

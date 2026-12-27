@@ -116,4 +116,23 @@ public class PartyTest {
         p.undo();
         assertEquals(Party.Phase.PLACE, p.phase);
     }
+
+    @Test public void werWenigerKartenBrauchtGewinntFrueher() {
+        Party p = Party.start(java.util.Arrays.asList("Kind", "Oma", "Tom"), java.util.Arrays.asList(1990, 1990, 1990));
+        p.players.get(0).goal = 3;
+        for (int i = 0; i < 6; i++) p.players.get(1).add(1960 + i); // 7 von 10
+        for (int i = 0; i < 7; i++) p.players.get(2).add(1960 + i); // 8 von 15
+        p.players.get(2).goal = 15;
+        p.players.get(0).add(2000);
+        p = Party.load(p.save());
+        assertEquals(3, p.players.get(0).goal);
+        p.song("de/1", 2010);
+        p.place(2);
+        p.confirm();
+        p.reveal();
+        p.next();
+        assertEquals(Party.Phase.OVER, p.phase);
+        assertEquals(java.util.Arrays.asList(0, 1, 2), Ceremony.ranking(p)); // Oma fehlen drei, Tom sieben
+        assertEquals("alte Spielstände", Party.GOAL, Party.load(p.save().replaceAll("\"goal\":\\d+,?", "")).players.get(0).goal);
+    }
 }

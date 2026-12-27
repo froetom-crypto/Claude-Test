@@ -11,14 +11,14 @@ import java.util.Map;
 
 /** Partie ohne echte Karten: Zeitreihen, Münzen und Veto. Nur Regeln und Spielstand, keine Oberfläche. */
 final class Party {
-    static final int GOAL = 10, START_COINS = 2, MAX_COINS = 5, CARD_PRICE = 3;
+    static final int GOAL = 10, LEAST_GOAL = 3, MOST_GOAL = 15, START_COINS = 2, MAX_COINS = 5, CARD_PRICE = 3;
 
     enum Phase {
         /** Wer dran ist, kann ein Lied ziehen. */ TURN,
         /** Lied läuft, Stelle wählen. */ PLACE,
         /** Andere dürfen mit einer Münze widersprechen. */ VETO,
         /** Jahr aufgedeckt. */ RESULT,
-        /** Jemand hat zehn Karten. */ OVER
+        /** Jemand hat genug Karten. */ OVER
     }
 
     static final class Player {
@@ -26,6 +26,7 @@ final class Party {
         final List<Integer> years = new ArrayList<>(); // Zeitreihe, aufsteigend
         int coins = START_COINS;
         Filter filter = Filter.ALL;
+        int goal = GOAL; // so viele Karten braucht diese Person zum Sieg
 
         Player(String name) {
             this.name = name;
@@ -34,6 +35,15 @@ final class Party {
         /** Passt das Jahr an diese Stelle? 0 = ganz vorn. Gleiche Jahre sind in beide Richtungen richtig. */
         boolean fits(int slot, int year) {
             return (slot == 0 || years.get(slot - 1) <= year) && (slot == years.size() || year <= years.get(slot));
+        }
+
+        boolean done() {
+            return years.size() >= goal;
+        }
+
+        /** z. B. „3/10 Karten“ */
+        String score() {
+            return years.size() + "/" + goal + " Karten";
         }
 
         void add(int year) {
@@ -157,7 +167,7 @@ final class Party {
         current().coins -= CARD_PRICE;
         current().add(year);
         winner = turn;
-        if (current().years.size() >= GOAL) phase = Phase.OVER;
+        if (current().done()) phase = Phase.OVER;
     }
 
     void next() {
@@ -165,7 +175,7 @@ final class Party {
         card = "";
         slot = -1;
         vetoes.clear();
-        if (winner >= 0 && players.get(winner).years.size() >= GOAL) {
+        if (winner >= 0 && players.get(winner).done()) {
             phase = Phase.OVER;
             return;
         }
@@ -178,7 +188,7 @@ final class Party {
     String save() {
         try {
             JSONArray all = new JSONArray();
-            for (Player p : players) all.put(new JSONObject().put("name", p.name).put("coins", p.coins).put("generation", p.filter.toString()).put("years", new JSONArray(p.years)));
+            for (Player p : players) all.put(new JSONObject().put("name", p.name).put("coins", p.coins).put("generation", p.filter.toString()).put("goal", p.goal).put("years", new JSONArray(p.years)));
             JSONArray v = new JSONArray();
             for (Map.Entry<Integer, Integer> e : vetoes.entrySet()) v.put(new JSONArray().put(e.getKey()).put(e.getValue()));
             return new JSONObject().put("players", all).put("vetoes", v).put("phase", phase.name()).put("turn", turn).put("slot", slot)
@@ -199,6 +209,7 @@ final class Party {
                 Player q = new Player(x.getString("name"));
                 q.coins = x.getInt("coins");
                 q.filter = Filter.of(x.optString("generation"));
+                q.goal = x.optInt("goal", GOAL);
                 JSONArray y = x.getJSONArray("years");
                 for (int k = 0; k < y.length(); k++) q.years.add(y.getInt(k));
                 p.players.add(q);
