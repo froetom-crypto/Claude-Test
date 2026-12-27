@@ -1,4 +1,4 @@
-<!-- Knöpfe in Fenstern: ebenfalls kleine Schallplatten -->
+<!-- Knöpfe in Fenstern: ebenfalls fein gerillt -->
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
     android:insetBottom="4dp" android:insetLeft="3dp" android:insetRight="3dp" android:insetTop="4dp">
     <drawable class="de.froetom.kartendreher.Vinyl" />

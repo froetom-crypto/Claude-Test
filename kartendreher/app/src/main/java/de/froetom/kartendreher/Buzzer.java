@@ -161,7 +161,7 @@ final class Buzzer extends Dialog {
         Field(Context c, String name, int color, int angle) {
             super(c);
             this.name = name;
-            record = new Vinyl(color, color, c.getResources().getDisplayMetrics().density, true);
+            record = new Vinyl(color, color, c.getResources().getDisplayMetrics().density, 28);
             this.angle = angle;
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));

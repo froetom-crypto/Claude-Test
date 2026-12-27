@@ -516,9 +516,6 @@ public class MainActivityTest {
         PartyView party = find(root, PartyView.class, null);
         assertTrue(find(party, TextView.class, "Veto von Ben") != null);
         View hold = find(party, android.widget.Button.class, "Auflösen");
-        // Echte Bildtaktung: sonst spult Robolectric die Uhr mit jedem Bild der drehenden Platte vor
-        org.robolectric.shadows.ShadowChoreographer.setPaused(true);
-        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         touch(hold, android.view.MotionEvent.ACTION_DOWN, 300);
         touch(hold, android.view.MotionEvent.ACTION_UP, 2000);
         assertFalse("kurz angetippt löst nicht auf", find(root, SongCard.class, null).open());

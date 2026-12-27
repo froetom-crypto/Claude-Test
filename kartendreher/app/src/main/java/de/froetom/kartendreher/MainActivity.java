@@ -917,7 +917,7 @@ public class MainActivity extends ComponentActivity {
         return b;
     }
 
-    /** Schallplatte mit Etikett im Farbverlauf von fill nach line, oder dunkel mit Neonrand in line. */
+    /** Fein gerillt, mit Farbverlauf von fill nach line oder durchsichtig mit Neonrand in line. */
     static void style(Button b, int fill, int line, int ink) {
         float d = b.getResources().getDisplayMetrics().density;
         b.setTextColor(ink);
@@ -926,7 +926,7 @@ public class MainActivity extends ComponentActivity {
         b.setMinHeight(Math.round(56 * d));
         b.setStateListAnimator(null);
         int side = Math.round(18 * d);
-        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), new Vinyl(fill, line, d, false).around(b), new Vinyl(Color.WHITE, Color.WHITE, d, false).still()), 0, Math.round(5 * d), 0, Math.round(5 * d)));
+        b.setBackground(new InsetDrawable(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), new Vinyl(fill, line, d, 40), new Vinyl(Color.WHITE, Color.WHITE, d, 40)), 0, Math.round(5 * d), 0, Math.round(5 * d)));
         int high = Math.round(9 * d); // Luft, falls der Text zwei Zeilen braucht
         b.setPadding(side, high, side, high);
     }
