@@ -917,11 +917,12 @@ public class MainActivity extends ComponentActivity {
         return b;
     }
 
-    /** Gefüllt mit Farbverlauf von fill nach line, oder durchsichtig mit Neonrand in line. */
+    /** Gefüllt mit Farbverlauf von fill nach line, oder blass in line mit kräftigem Rand. */
     static void style(Button b, int fill, int line, int ink) {
         float d = b.getResources().getDisplayMetrics().density;
+        int pale = line == Color.TRANSPARENT ? 0x33000000 : line & 0xFFFFFF | 0x4D000000; // 30 % der Randfarbe
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                fill == Color.TRANSPARENT ? new int[] {0x33000000, 0x33000000} : new int[] {fill, line});
+                fill == Color.TRANSPARENT ? new int[] {pale, pale} : new int[] {fill, line});
         shape.setCornerRadius(40 * d);
         if (fill == Color.TRANSPARENT) shape.setStroke(Math.round(2 * d), line);
         GradientDrawable mask = new GradientDrawable();
