@@ -110,3 +110,5 @@ Dateien: `karten.js` (Memes, Jahre, O-Töne als YouTube-Kennung mit Startsekunde
 Entdecker-Scanner im Ordner `fundfunk/`: Gegenstand vor die Kamera halten, auslösen, und ein begeisterter Professor erklärt ihn. Den Fun Fact recherchiert die App per Websuche und zeigt die Quelle dazu; angezeigt werden nur Adressen, die die Suche wirklich geliefert hat. Jeder Fund landet in einer privaten Sammlung.
 
 Läuft als Artefakt auf claude.ai, weil Bilderkennung, Stimme und Sammlung von dort kommen (Berechtigungen `camera`, `sample` mit Bildern und Websuche, `tts`, `db`, `user`, `ui`). Auf GitHub Pages würde die Erkennung nicht funktionieren, deshalb wird der Ordner dort nicht veröffentlicht.
+
+**Android-App mit Live-Kamera:** `fundfunk/android/build.sh` baut die APK aus derselben `index.html` (JDK 17+, `ANDROID_BUILD_TOOLS`, `ANDROID_JAR`, siehe Skript). `ersatz.js` liefert dort, was sonst claude.ai bereitstellt: Erkennung und Websuche über die Claude-API mit eigenem Schlüssel (`claude-opus-5-6`), Vorlesen über die Android-Sprachausgabe, Sammlung in IndexedDB auf dem Gerät. Der Schlüssel wird in der App eingetragen und liegt nie im Repository.
