@@ -75,7 +75,7 @@ dt{font-size:14px}dd{margin:0;font-weight:700;overflow-wrap:anywhere}
     <div id="tasten">
       <div id="gitter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <button id="los">Start</button>
-      <div id="rechts"><button id="foto">Foto</button><button id="drehen" hidden>Drehen</button></div>
+      <div id="rechts"><button id="foto">Foto</button><button id="live" hidden>Live</button><button id="drehen" hidden>Drehen</button></div>
     </div>
     <input id="aufnahme" type="file" accept="image/*" capture="environment" hidden><input id="datei" type="file" accept="image/*" hidden>
   </div>
@@ -171,6 +171,9 @@ async function schreibe(f,loeschen){
 }
 
 /* ---------- Kamera ---------- */
+// Nach dem Erlauben lädt claude.ai die Seite neu. Der Wunsch vom Tippen gilt dann einmal weiter.
+const WUNSCH='fundfunk.kamera';
+function kameraTippen(){try{sessionStorage.setItem(WUNSCH,Date.now())}catch{}kameraAn()}
 async function kameraAn(){
   status('Kamera startet …');
   try{
@@ -178,9 +181,10 @@ async function kameraAn(){
     strom=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:seite},width:{ideal:1280}}});
     $('video').srcObject=strom;await $('video').play();$('video').style.transform=strom.getVideoTracks()[0].getSettings().facingMode==='user'?'scaleX(-1)':'';
     live();$('drehen').hidden=false;status('Kamera läuft. Halte etwas ins Bild und drück Scan!');
-  }catch{
-    strom=null;keineKamera=true;ruhe();$('drehen').hidden=true;
-    status('Keine Live-Kamera hier. Drück den Knopf und mach ein Foto!');
+    keineKamera=false;$('live').hidden=true;try{sessionStorage.removeItem(WUNSCH)}catch{}
+  }catch(e){
+    strom?.getTracks().forEach(t=>t.stop());strom=null;keineKamera=true;ruhe();$('drehen').hidden=true;$('live').hidden=!navigator.mediaDevices?.getUserMedia;
+    status({NotAllowedError:'Die Kamera ist noch nicht freigegeben. Erlaube sie und tippe auf Live. In der Claude-App geht nur Foto, im Browser auch Live.',NotFoundError:'Ich finde hier keine Kamera. Du kannst aber ein Foto scannen.',NotReadableError:'Eine andere App benutzt gerade die Kamera. Schließ sie und tippe auf Live.'}[e?.name]||'Die Live-Kamera startet nicht. Tippe auf Live oder mach ein Foto.');
   }
 }
 function kameraAus(){strom?.getTracks().forEach(t=>t.stop());strom=null;$('drehen').hidden=true;if(!beschaeftigt)ruhe()}
@@ -261,7 +265,8 @@ async function scanne(q,b,h,ausschnitt){
 /* ---------- Knöpfe ---------- */
 $('los').onclick=()=>{
   if(strom){const v=$('video');if(v.videoWidth)scanne(v,v.videoWidth,v.videoHeight,true);return}
-  keineKamera||!navigator.mediaDevices?.getUserMedia?$('aufnahme').click():kameraAn()};
+  keineKamera||!navigator.mediaDevices?.getUserMedia?$('aufnahme').click():kameraTippen()};
+$('live').onclick=()=>{if(!beschaeftigt)kameraTippen()};
 $('foto').onclick=()=>$('datei').click();
 $('drehen').onclick=()=>{if(!beschaeftigt){seite=seite==='user'?'environment':'user';kameraAn()}};
 for(const i of['aufnahme','datei'])$(i).onchange=async e=>{
@@ -273,5 +278,6 @@ $('ton').onclick=()=>{ton=!ton;tonZeigen();if(!ton)stumm();try{localStorage.setI
 $('mehr').onclick=()=>{if(!beschaeftigt&&!sucht.has(aktuell.id)){status('Moment, ich wälze meine Quellen …');forsche(aktuell,ton)}};
 $('weg').onclick=()=>{if($('weg').textContent!=='Wirklich löschen?')return $('weg').textContent='Wirklich löschen?';stumm();const f=aktuell;funde=funde.filter(x=>x.id!==f.id);speichere(f,true);zeige(funde[0]||BEISPIEL)};
 tonZeigen();zeige(BEISPIEL);album();
+try{const w=Number(sessionStorage.getItem(WUNSCH));sessionStorage.removeItem(WUNSCH);if(w&&Date.now()-w<60000)kameraAn()}catch{}
 }
 </script></body></html>
