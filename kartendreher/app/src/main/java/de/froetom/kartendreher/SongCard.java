@@ -180,7 +180,7 @@ final class SongCard extends FrameLayout {
         if (verdict == WRONG) party = 0; // kein Konfetti
         else if (move) party = judged;
         if (show) {
-            Sound.play(verdict == RIGHT ? ToneGenerator.TONE_PROP_ACK : verdict == WRONG ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
+            if (!BuildConfig.MEMES) Sound.play(verdict == RIGHT ? ToneGenerator.TONE_PROP_ACK : verdict == WRONG ? ToneGenerator.TONE_PROP_NACK : ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 400);
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         }
         if (move && verdict != RIGHT) {
