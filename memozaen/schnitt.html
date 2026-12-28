@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><title>Memozän Schnittplatz</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;700;900&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body class="schnitt">
+<nav><a href="index.html">Zurück zum Spiel</a></nav>
+<main class="menue"><h1>Schnittplatz</h1>
+<p>Lass das Video laufen und tippe bei jedem neuen Meme auf „Schnitt“. Clips mit Titel und Jahr sind sofort im Spiel.</p>
+<form id="laden"><input id="link" aria-label="YouTube-Link"><button>Laden</button></form>
+<div class="leinwand"><div id="yt"></div></div>
+<div class="pult"><button id="schnitt" class="haupt">Schnitt</button><button id="ende">Clip hier beenden</button><button id="rueck">5 s zurück</button><b id="zeit">0:00</b></div>
+<p id="meldung" role="status"></p>
+<div class="kopf"><h2 id="anzahl"></h2><button id="kopieren">Liste kopieren</button></div>
+<textarea id="liste" readonly hidden rows="8" aria-label="Clip-Liste"></textarea>
+<div id="clips"></div></main>
+<script src="schnitt.js"></script></body></html>

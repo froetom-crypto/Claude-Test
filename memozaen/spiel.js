@@ -29,6 +29,7 @@ function start() {
     ${gruppe('art', 'Womit spielt ihr?', [[1, `Nur O-Töne (${zahl(true, 0)})`], [0, `O-Töne und Beschreibungen (${zahl(false, 0)})`]])}
     ${gruppe('ab', 'Welche Memes?', [[0, `Alle (${zahl(wahl.art, 0)})`], [2010, `Ab 2010 (${zahl(wahl.art, 2010)})`]])}
     ${knopf('los', 'Neues Spiel starten', 'haupt')}
+    <a class="knopf" href="schnitt.html">Eigene Clips schneiden</a>
     <h2>So geht’s</h2>
     <ol><li>Hör dir den O-Ton an und tippe die Lücke an, in die es zeitlich gehört. Oben liegt das Neueste, unten das Älteste. Es zählt das Jahr, in dem das Meme bekannt wurde.</li>
     <li>Stimmt die Lücke, bleibt die Karte als Schicht liegen. Bei gleichem Jahr sind beide Seiten richtig.</li>
@@ -49,7 +50,7 @@ function karte() {
   }
   if (s.phase === 'zweifel') unten = `<p class="tun">${esc(s.teams[s.zweifler].name)}: Tippt eure Lücke an.</p>${knopf('zurueck', 'Doch nicht')}`;
   if (s.phase === 'offen') unten = `<p class="urteil ${e.richtig ? 'ja' : 'nein'}" role="status"><b>${k.jahr}</b> ${e.richtig ? 'Richtig einsortiert!' : e.geklaut ? `Falsch. Die Karte geht an ${esc(s.teams[s.zweifler].name)}.` : 'Leider falsch.'}${e.bonus ? ' Jahr genau getroffen: plus ein Pinsel.' : ''}</p>
-    <p>${k.info} <a target="_blank" rel="noopener" href="${k.ton ? `https://www.youtube.com/watch?v=${k.ton[0]}` : `https://www.google.com/search?q=${encodeURIComponent(k.suche)}`}">Original ansehen</a></p>${knopf('weiter', 'Weiter', 'haupt')}`;
+    <p>${k.info} <a target="_blank" rel="noopener" href="${k.ton ? `https://www.youtube.com/watch?v=${k.ton[0]}&t=${Math.floor(k.ton[1])}` : `https://www.google.com/search?q=${encodeURIComponent(k.suche)}`}">Original ansehen</a></p>${knopf('weiter', 'Weiter', 'haupt')}`;
   const zu = !s.hinweis && s.phase !== 'offen';
   return `<article class="karte"><div class="bild" aria-hidden="true">${zu ? '🔊' : k.bild}</div><div>${zu ? `<h2>Aus welchem Jahr ist das?</h2><p>Spielt unten den O-Ton ab.</p>${knopf('hinweis', 'Beschreibung zeigen')}` : `<h2>${k.titel}</h2><p>${k.text}</p>`}</div><div class="unten">${unten}</div></article>`;
 }

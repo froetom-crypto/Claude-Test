@@ -42,6 +42,7 @@ const Ton = (() => {
       clearTimeout(warte); clearTimeout(uhr);
       laeuft = true; knopf(); text('');
       if (!offen) { zustand('zu'); uhr = setTimeout(stopp, LAENGE * 1000); }
+      if (ton && ton[2]) uhr = setTimeout(stopp, (ton[2] - start) * 1000); // geschnittener Clip: nie in den nächsten laufen
     } else if (e.data === 0 || e.data === 2) { clearTimeout(uhr); laeuft = false; knopf(); }
   }
 
@@ -61,10 +62,11 @@ const Ton = (() => {
 
   return {
     karte(neu, aufgedeckt) {
-      const anders = (neu && neu[0]) !== (ton && ton[0]);
+      const anders = String(neu) !== String(ton);
       if (anders) { stopp(); ton = neu; start = neu ? neu[1] : 0; text(''); }
-      if (aufgedeckt && !offen) clearTimeout(uhr);
+      if (aufgedeckt && !offen && !(ton && ton[2])) clearTimeout(uhr);
       offen = !!aufgedeckt;
+      $('tonvor').hidden = !!(ton && ton[2]);
       el.hidden = !ton;
       document.body.classList.toggle('mitton', !!ton);
       if (!ton || anders || offen) zustand(offen && player ? 'offen' : 'zu');

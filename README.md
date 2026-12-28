@@ -101,6 +101,8 @@ Eigenes Partyspiel im Ordner `memozaen/`: O-Ton eines Internet-Memes anhören un
 
 **Lokal starten:** `python3 -m http.server 8000` im Repository-Ordner, dann http://localhost:8000/memozaen/ öffnen. Per Doppelklick auf die Datei spielt YouTube keinen Ton ab.
 
+**Schnittplatz** (`schnitt.html`): ein YouTube-Video in Clips teilen. Gespeichert werden nur Anfang, Ende, Titel und Jahr, im Browser des Geräts. Fertige Clips sind sofort Spielkarten.
+
 Dateien: `karten.js` (Memes, Jahre, O-Töne als YouTube-Kennung mit Startsekunde), `regeln.js` (Spielregeln), `ton.js` (Player), `spiel.js` (Oberfläche). Die Töne werden von YouTube gestreamt, das Repository enthält keine Tondateien.
 
 **Android-App:** `memozaen/android/build.sh` baut die APK. Benötigt JDK 17+, `ANDROID_BUILD_TOOLS` und `ANDROID_JAR` (siehe Skript).

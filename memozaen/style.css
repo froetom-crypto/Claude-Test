@@ -45,3 +45,8 @@ nav{display:flex;gap:12px;align-items:center;background:var(--himmel);padding:8p
 .blende{display:none}[data-film=tippen] .blende{display:block;position:absolute;inset:0 0 auto;height:64px;background:var(--gelb)}
 .urteil b,nav>button{flex:none}
 @media(max-width:679px){[data-film=offen] .film{height:2px;margin:0}}
+.schnitt nav{padding:12px 16px}.schnitt h1{font-size:44px}#laden,.pult,.kopf,.fein{display:flex;flex-wrap:wrap;gap:8px;align-items:center}#laden input{flex:1 1 200px}
+.leinwand iframe{display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;border-radius:12px}.pult{position:sticky;top:0;z-index:2;background:var(--boden);padding:8px 0}.kopf{justify-content:space-between}
+.schnitt textarea{width:100%;font:14px monospace}#clips{display:grid;gap:18px}.clip{display:grid;grid-template-columns:auto minmax(0,1fr) 84px;gap:8px}.fein{grid-column:1/-1;gap:6px}.fein button{font-size:14px;padding:6px 10px;border-width:1px}
+@media(max-width:480px){.clip{grid-template-columns:minmax(0,1fr) 84px}.clip>input[data-f=titel]{grid-row:2;grid-column:1/-1}.clip>input[data-f=jahr]{grid-row:1;grid-column:2}}
+.knopf{justify-self:start;border:2px solid;border-radius:12px;padding:10px 16px}[hidden]{display:none!important}

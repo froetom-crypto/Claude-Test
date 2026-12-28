@@ -120,10 +120,10 @@ louvre:['🪜💎','Böcker Möbellift Louvre Werbung'],sixseven:['6️⃣7️�
 };
 KARTEN.forEach(k => [k.bild, k.suche] = EXTRA[k.id]);
 
-// O-Töne: [YouTube-Video, Startsekunde]. Das Spiel streamt sie, es liegt keine Tondatei im Repo.
+// O-Töne: [YouTube-Video, Startsekunde, optional Endsekunde]. Das Spiel streamt sie, es liegt keine Tondatei im Repo.
 // Klemmt einer (gelöscht, Einbetten gesperrt), hier einfach die Video-Kennung austauschen.
 const TON = {
-trapattoni:['ub1zsUD7UNQ',0],base:['8fvTxv46ano',0],badger:['EIyixC9NsLI',0],numa:['r804Cxh1r14',0],zoo:['jNQXAC9IVRw',0],leeroy:['hooKVstzbz0',75],
+trapattoni:['ub1zsUD7UNQ',0],base:['8fvTxv46ano',0],badger:['EIyixC9NsLI',0],numa:['Cqd1Gvq-RBY',0],zoo:['jNQXAC9IVRw',0],leeroy:['hooKVstzbz0',75],
 crazyfrog:['k85mRPqvMbE',0],bruno:['l0CW9Bi3LsI',0],evolution:['dMH0bHeiRNg',0],rickroll:['dQw4w9WgXcQ',42],prairie:['mfhBM_Yay6w',0],charlie:['6f9m4GIX-D8',0],
 chocolate:['EwTZ2xpQwpA',0],keycat:['J---aiyznGQ',0],kanye:['RvaakT52RjQ',0],vuvuzela:['bKCIFXqhLzo',0],rainbow:['OQSNhk5ICTI',0],trololo:['oavMtUWDBTM',0],
 nyan:['2yJgwwDcgV8',0],friday:['kfVsfOSbJY0',0],gangnam:['9bZkp7q19f0',60],sweetbrown:['ydmPh4MXT3g',0],harlem:['8vJiSSAMNWw',0],neuland:['513V2htGJDo',0],
@@ -132,3 +132,12 @@ coffin:['mTukpHrsqYA',0],zoomcat:['lGOofzZOyl8',0],wellerman:['qP-7GNoDJ5c',0],c
 brainrot:['n3AWqcHGjwE',0],sixseven:['07xpV4ix2K8',0]
 };
 KARTEN.forEach(k => { k.ton = TON[k.id] || null; });
+
+// Eigene Clips vom Schnittplatz (schnitt.html) als Karten dazunehmen
+if (typeof localStorage !== 'undefined') try {
+  const sauber = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  for (const c of JSON.parse(localStorage.getItem('memozaen-clips')) || []) {
+    if (!/^[\w-]{11}$/.test(c.v) || !c.titel.trim() || !/^(19|20)\d\d$/.test(c.jahr) || !(c.e > c.a)) continue;
+    KARTEN.push({ id: `clip-${c.v}-${c.a}`, jahr: +c.jahr, titel: sauber(c.titel), text: 'Ein Clip von eurem Schnittplatz.', info: '', bild: '✂️', suche: c.titel, ton: [c.v, +c.a, +c.e] });
+  }
+} catch { /* ohne eigene Clips weiter */ }

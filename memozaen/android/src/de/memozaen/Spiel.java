@@ -48,6 +48,7 @@ public class Spiel extends Activity {
 
     /** Zurück führt aus dem Spiel ins Menü, vom Menü aus der App. */
     @Override public void onBackPressed() {
+        if (String.valueOf(web.getUrl()).endsWith("schnitt.html")) { web.loadUrl("https://" + HOST + "/"); return; }
         web.evaluateJavascript("(()=>{const b=document.querySelector('[data-a=menue]');if(b)b.click();return !!b})()",
             r -> { if (!"true".equals(r)) finish(); });
     }
