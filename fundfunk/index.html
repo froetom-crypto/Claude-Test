@@ -172,7 +172,7 @@ async function schreibe(f,loeschen){
 
 /* ---------- Kamera ---------- */
 // Startet beim Öffnen, nach dem Zurückkehren und auf Tippen. leise: Meldungen eines Scans stehen lassen.
-let startet=false;
+let startet=false,pause=false; // pause: nach einem Foto bleibt die Kamera aus, bis jemand tippt
 async function kameraAn(leise){
   if(startet)return;startet=true;if(!leise)status('Kamera startet …');
   try{
@@ -180,7 +180,7 @@ async function kameraAn(leise){
     strom?.getTracks().forEach(t=>t.stop());
     strom=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:seite},width:{ideal:1280}}});
     $('video').srcObject=strom;await $('video').play();$('video').style.transform=strom.getVideoTracks()[0].getSettings().facingMode==='user'?'scaleX(-1)':'';
-    if(document.hidden){kameraAus();return} // beim Zurückkehren neu
+    if(document.hidden||pause){kameraAus();return} // beim Zurückkehren neu
     if(!beschaeftigt)live();$('drehen').hidden=false;if(!leise)status('Kamera läuft. Halte etwas ins Bild und drück Scan!');
     strom.getVideoTracks()[0].onended=()=>{kameraAus();if(!document.hidden)kameraAn(true)};
     keineKamera=false;$('live').hidden=true;
@@ -192,7 +192,8 @@ async function kameraAn(leise){
 function kameraAus(){strom?.getTracks().forEach(t=>t.stop());strom=null;$('drehen').hidden=true;if(!beschaeftigt)ruhe()}
 function live(){$('video').hidden=false;$('ruhe').style.display='none';$('standbild').hidden=true;$('los').textContent='Scan'}
 function ruhe(){$('video').hidden=true;$('standbild').hidden=true;$('ruhe').style.display='';$('los').textContent=keineKamera?'Knips!':'Start'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)strom&&kameraAus();else if(!strom&&!keineKamera&&!beschaeftigt)kameraAn(true)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)strom&&kameraAus();else if(!strom&&!keineKamera&&!beschaeftigt&&!pause)kameraAn(true)});
+function nachFoto(){$('video').hidden=true;$('standbild').hidden=false;$('ruhe').style.display='none';$('los').textContent=keineKamera?'Knips!':'Neu'}
 function quadrat(q,b,h,px){const c=document.createElement('canvas'),s=Math.min(b,h);c.width=c.height=px;c.getContext('2d').drawImage(q,(b-s)/2,(h-s)/2,s,s,0,0,px,px);return c}
 function ganz(q,b,h,max){const k=Math.min(1,max/Math.max(b,h)),c=document.createElement('canvas');c.width=Math.round(b*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(q,0,0,c.width,c.height);return c}
 
@@ -252,6 +253,7 @@ async function scanne(q,b,h,ausschnitt){
   try{
     const gross=ausschnitt?quadrat(q,b,h,Math.min(1024,b,h)):ganz(q,b,h,1280),klein=quadrat(q,b,h,184).toDataURL('image/jpeg',.72);
     $('standbild').src=quadrat(q,b,h,520).toDataURL('image/jpeg',.85);$('standbild').hidden=false;$('ruhe').style.display='none';
+    pause=true;kameraAus();$('video').hidden=true;
     $('geraet').classList.add('sucht');status('Oh, was haben wir denn da? Der Professor schaut ganz genau hin …');
     const r=await frage(AUFTRAG,{bild:await new Promise(o=>gross.toBlob(o,'image/jpeg',.86))});
     const name=wort(r.name,60),text=wort(r.text,1200);
@@ -261,14 +263,14 @@ async function scanne(q,b,h,ausschnitt){
     status(`Gefunden: ${name}!`);sucht.add(f.id);zeige(f);speichere(f);forsche(f,ton?sprich([f.text]):false);
     if(innerWidth<860)$('fund').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){status(e?.text&&!e.code?e.text:FEHLER[e?.code]||'Da hat es im Funk geknackt. Probier es gleich nochmal!')}
-  finally{beschaeftigt=false;$('geraet').classList.remove('sucht');$('los').disabled=$('foto').disabled=false;mehrKnopf();strom?live():ruhe();if(!strom&&!keineKamera&&!document.hidden)kameraAn(true)}
+  finally{beschaeftigt=false;$('geraet').classList.remove('sucht');$('los').disabled=$('foto').disabled=false;mehrKnopf();strom?live():pause?nachFoto():ruhe()}
 }
 
 /* ---------- Knöpfe ---------- */
 $('los').onclick=()=>{
   if(strom){const v=$('video');if(v.videoWidth)scanne(v,v.videoWidth,v.videoHeight,true);return}
-  keineKamera||!navigator.mediaDevices?.getUserMedia?$('aufnahme').click():kameraAn()};
-$('live').onclick=()=>{if(!beschaeftigt)kameraAn()};
+  keineKamera||!navigator.mediaDevices?.getUserMedia?$('aufnahme').click():(pause=false,kameraAn())};
+$('live').onclick=()=>{if(!beschaeftigt){pause=false;kameraAn()}};
 $('foto').onclick=()=>$('datei').click();
 $('drehen').onclick=()=>{if(!beschaeftigt){seite=seite==='user'?'environment':'user';kameraAn()}};
 for(const i of['aufnahme','datei'])$(i).onchange=async e=>{
