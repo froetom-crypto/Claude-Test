@@ -52,6 +52,9 @@ input::placeholder{color:#7fb1af}
 .qr b{overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .kopf{display:flex;align-items:center;gap:8px}.kopf h2{flex:1}
 
+.codefeld{display:grid;grid-template-columns:1fr auto;gap:8px}.codefeld input{text-transform:uppercase}.codefeld input::placeholder{text-transform:none}.codefeld .klein{padding-inline:22px;font-size:17px}
+.code{font-size:30px;font-weight:700;line-height:1.1;letter-spacing:.06em;color:var(--sonne);-webkit-user-select:text;user-select:text}
+
 /* Spieltisch */
 .tisch{height:100vh;height:100dvh;max-width:760px;margin:auto;padding:var(--o) 12px var(--u);display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:8px}
 .andere{display:grid;grid-template-columns:repeat(var(--sp),minmax(0,1fr));gap:6px;justify-content:center}

@@ -15,7 +15,7 @@ class Tisch {
     if (i < 0) return this.sende(v, { t: 'wer' }); // Gastgeber war kurz weg: neu vorstellen
     if (m.t === 'zug' && Regeln.zug(this.s, i, m.a)) this.alle();
     else this.sende(v, { t: 'stand', s: Regeln.sicht(this.s, i) });
-    if (m.t === 'tschuess' && this.s.phase === 'warten') this.entferne(i);
+    if (m.t === 'tschuess') { if (this.s.phase === 'warten') this.entferne(i); else this.getrennt(v); }
   }
   platz(v) { return this.s.spieler.findIndex(p => !p.bot && p.id === this.wer.get(v)); }
   hallo(v, m) {

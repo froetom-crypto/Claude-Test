@@ -1,7 +1,9 @@
 // Oberfläche. Dieselbe Seite läuft in drei Rollen:
-//   in der App (Gastgeber oder Suche), als Mitspieler vom Handy des Gastgebers geladen, oder solo im Browser.
+//   in der App (Gastgeber oder Suche), als Mitspieler vom Handy des Gastgebers geladen (GAST),
+//   oder auf der Webseite (WEB): online mit Tisch-Code oder solo.
 const $ = s => document.querySelector(s), app = $('#app'), blatt = $('#blatt'), flug = $('#flug'), funk = $('#funk');
 const G = window.Geraet, GAST = document.documentElement.hasAttribute('data-gast');
+const WEB = !G && !GAST && Raum.geht;
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lager = { hol(k) { try { return localStorage.getItem(k); } catch { return null; } }, leg(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* privater Modus */ } } };
 const ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -15,8 +17,10 @@ if (GAST && location.hash.length > 1) {
 let ich = lager.hol('ich');
 if (!ich) { ich = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); lager.leg('ich', ich); }
 let name = lager.hol('name') || '', seite = 'start', S = null, tisch = null, solo = false, port = 0, voll = null, hinweis = '';
-let ws = null, will = false, gehoert = 0, uhr = 0, adr = '', offenNach = 0;
+let meinId = ich, ws = null, will = false, gehoert = 0, uhr = 0, adr = '', offenNach = 0;
 const nahe = new Map();
+let raum = null, code = '', herz = 0; const zuletztDa = new Map();
+const link = () => `${location.origin}${location.pathname}#${code}`;
 
 // ---------- Töne ----------
 const ton = (() => {
@@ -46,7 +50,7 @@ const brumm = m => { if (ton.an && navigator.vibrate) navigator.vibrate(m); };
 
 // ---------- Verbindung ----------
 function empfang(m) {
-  if (m.t === 'wer') sende({ t: 'hallo', id: ich, name });
+  if (m.t === 'wer') sende({ t: 'hallo', id: meinId, name });
   else if (m.t === 'stand') { voll = null; seite = 'spiel'; neuerStand(m.s); }
   else if (m.t === 'voll') { voll = m; seite = 'voll'; S = null; will = false; ws && ws.close(); zeig(); }
   else if (m.t === 'raus') { will = false; ws && ws.close(); hinweis = 'Du bist nicht mehr in der Runde.'; seite = 'start'; S = null; blatt.close(); zeig(); }
@@ -54,31 +58,40 @@ function empfang(m) {
 const sende = m => { if (tisch) tisch.empfange('lokal', m); else if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };
 
 function verbinde(platz) {
+  // Ist dieser Browser selbst der Gastgeber dieses Tischs, braucht der zweite Tab einen eigenen Platz.
+  let id = ich;
+  if (WEB) try { if (JSON.parse(lager.hol('tisch'))?.code === code || sessionStorage.getItem('ich')) { id = sessionStorage.getItem('ich') || zufall(12); sessionStorage.setItem('ich', id); } } catch { /* privater Modus */ }
+  meinId = id;
   will = true; clearTimeout(uhr);
   if (ws) { ws.onclose = null; ws.close(); }
-  const w = ws = new WebSocket(`ws://${location.host}/ws`);
+  const w = ws = WEB ? new RaumLeitung(code) : new WebSocket(`ws://${location.host}/ws`);
   gehoert = Date.now();
-  w.onopen = () => { w.send(JSON.stringify({ t: 'hallo', id: ich, name, platz })); };
+  w.onopen = () => { w.send(JSON.stringify({ t: 'hallo', id: meinId, name, platz })); };
   w.onmessage = e => { gehoert = Date.now(); funk.hidden = true; const m = JSON.parse(e.data); if (m.t !== 'p') empfang(m); };
   w.onclose = () => { if (ws !== w || !will) return; funk.textContent = 'Verbindung zum Gastgeber unterbrochen. Ich versuche es weiter …'; funk.hidden = false; uhr = setTimeout(verbinde, 1500); };
 }
-if (GAST) {
+if (GAST || WEB) {
   setInterval(() => {
     if (!will || !ws) return;
-    if (Date.now() - gehoert > 11000) { ws.onclose(); ws.onclose = null; ws.close(); gehoert = Date.now(); } else sende({ t: 'p' });
+    if (Date.now() - gehoert > 11000) { const w = ws; w.onclose(); w.onclose = null; w.close(); gehoert = Date.now(); } else sende({ t: 'p' });
   }, 4000);
-  addEventListener('visibilitychange', () => { if (!document.hidden && will && ws.readyState > 1) verbinde(); });
+  addEventListener('visibilitychange', () => { if (!document.hidden && will && (WEB ? Date.now() - gehoert > 6000 : ws.readyState > 1)) verbinde(); });
 }
 
-function oeffne(alt, allein) {
+function oeffne(alt, allein, altCode) {
   solo = allein; S = null; blatt.close();
-  if (!solo) {
+  if (!solo && WEB) {
+    code = altCode || Raum.code(); zuletztDa.clear();
+    raum = new Raum(code, 'h', (m, v) => { zuletztDa.set(v, Date.now()); if (tisch) tisch.empfange(v, m); });
+    // Im Netz gibt es kein „aufgelegt“: Wer sich 13 Sekunden nicht meldet, gilt als weg.
+    herz = setInterval(() => { for (const [v, z] of zuletztDa) if (Date.now() - z > 13000) { zuletztDa.delete(v); tisch.getrennt(v); } }, 2000);
+  } else if (!solo) {
     port = G ? G.oeffnen() : 0;
     if (!port) { hinweis = 'Der Tisch ließ sich nicht öffnen. Bitte die App neu starten.'; return zeig(); }
   }
-  tisch = new Tisch((v, m) => { if (v === 'lokal') empfang(JSON.parse(JSON.stringify(m))); else G.senden(v, JSON.stringify(m)); }, s => {
-    lager.leg('tisch', s.phase === 'warten' ? null : JSON.stringify({ s, solo }));
-    if (!solo) G.info(JSON.stringify({ id: ich, name, n: s.spieler.length, offen: s.phase === 'warten' }));
+  tisch = new Tisch((v, m) => { if (v === 'lokal') empfang(JSON.parse(JSON.stringify(m))); else if (raum) raum.sende(m, v); else G.senden(v, JSON.stringify(m)); }, s => {
+    lager.leg('tisch', s.phase === 'warten' ? null : JSON.stringify({ s, solo, code: solo ? '' : code }));
+    if (!solo && G) G.info(JSON.stringify({ id: ich, name, n: s.spieler.length, offen: s.phase === 'warten' }));
   }, alt);
   tisch.empfange('lokal', { t: 'hallo', id: ich, name });
   if (solo && !alt) { tisch.computerDazu(); tisch.computerDazu(); }
@@ -95,8 +108,10 @@ setInterval(suche, 1500);
 
 function heim() {
   blatt.close(); will = false; funk.hidden = true;
-  if (tisch) { tisch.ende(); tisch = null; } else if (ws) { sende({ t: 'tschuess' }); ws.close(); }
-  S = null; seite = 'start';
+  clearInterval(herz);
+  if (tisch) { tisch.ende(); tisch = null; if (raum) { raum.ende(); raum = null; } } else if (ws) { sende({ t: 'tschuess' }); ws.close(); }
+  S = null; seite = 'start'; code = '';
+  if (WEB) history.replaceState(null, '', location.pathname);
   if (GAST && G) { location.href = 'https://appassets.androidplatform.net/index.html'; return; }
   zeig(); suche();
 }
@@ -145,13 +160,23 @@ function zeigStart() {
   ${hinweis ? `<p class="feld" role="alert">${esc(hinweis)}</p>` : ''}
   <label for="name">Dein Name<input id="name" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="z. B. Alex" value="${esc(name)}"></label>`;
   hinweis = '';
-  if (GAST) app.innerHTML = `<main class="start">${kopf}<button class="knopf gross" data-a="beitreten">Mitspielen</button><button class="knopf" data-a="regeln">Spielregeln</button></main>`;
+  if (WEB && code) app.innerHTML = `<main class="start">${kopf}<button class="knopf gross" data-a="beitreten">Mitspielen an Tisch ${code}</button><div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heim">Anderer Tisch</button></div></main>`;
+  else if (WEB) app.innerHTML = `<main class="start">${kopf}
+    <button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>
+    <section class="feld"><label for="code">Bei Freunden mitspielen<span class="codefeld"><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Tisch-Code"><button class="klein" data-a="mitcode">Los</button></span></label></section>
+    ${alt ? '<button class="knopf" data-a="fort">Letztes Spiel fortsetzen</button>' : ''}
+    <div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="solo">Allein üben</button></div></main>`;
+  else if (GAST) app.innerHTML = `<main class="start">${kopf}<button class="knopf gross" data-a="beitreten">Mitspielen</button><button class="knopf" data-a="regeln">Spielregeln</button></main>`;
   else app.innerHTML = `<main class="start">${kopf}
     ${G ? `<section class="feld"><h2>In deiner Nähe</h2><div id="nahe"></div></section><button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>`
       : '<p class="feld">Hier im Browser spielst du gegen den Computer. Zusammen mit anderen Handys geht es mit der Android-App.</p>'}
     ${alt ? '<button class="knopf" data-a="fort">Letztes Spiel fortsetzen</button>' : ''}
     <div class="reihe"><button class="knopf ${G ? '' : 'gross'}" data-a="solo">Gegen den Computer</button><button class="knopf" data-a="regeln">Spielregeln</button></div></main>`;
   zeigNahe();
+}
+// Zwischen „Mitspielen“ und der ersten Antwort des Gastgebers
+function warte() {
+  app.innerHTML = `<main class="start"><h2>Tisch ${code}</h2><p class="puls">Verbinde mit dem Gastgeber …</p><p class="leise">Dauert es länger? Dann prüfe den Code. Der Gastgeber muss das Spiel offen auf dem Bildschirm haben.</p><button class="knopf" data-a="heim">Abbrechen</button></main>`;
 }
 let naheHtml = '';
 function zeigNahe() {
@@ -167,6 +192,11 @@ function zeigVoll() {
   <button class="knopf gross" data-a="beitreten">Noch einmal versuchen</button><button class="knopf" data-a="heim">Zurück</button></main>`;
 }
 function einladung() {
+  if (WEB) {
+    const q = qrcode(0, 'M'); q.addData(link()); q.make();
+    return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 8 })}<div><h2>Freunde einladen</h2><p>Code scannen oder den Link schicken. Jeder spielt auf seinem Handy.</p><p class="leise">Tisch-Code</p><p class="code">${code}</p></div></div>
+    <button class="klein" data-a="teilen">Link schicken</button>`;
+  }
   let a = []; try { a = JSON.parse(G.adressen()); } catch { /* keine */ }
   if (!a.length) return '<p><b>Kein WLAN gefunden.</b> Schalte WLAN oder deinen Hotspot ein, dann erscheint hier der Code zum Mitspielen.</p>';
   const url = `http://${a[0]}:${port}`, q = qrcode(0, 'M'); q.addData(url); q.make();
@@ -313,12 +343,17 @@ function brauchtName() {
   lager.leg('name', name); return true;
 }
 const tu = {
+  mitcode() { const f = $('#code'), c = Raum.saeubere(f.value); if (!c) { f.value = ''; f.placeholder = '6 Zeichen, z. B. K7MPX2'; f.focus(); return; } if (!brauchtName()) return; code = c; history.replaceState(null, '', '#' + c); tu.beitreten(); },
+  async teilen(b) {
+    if (navigator.share) { try { await navigator.share({ title: 'Zwölferlei', text: `Spiel mit an Tisch ${code}`, url: link() }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(link()); b.textContent = 'Link kopiert'; } catch { b.textContent = link(); }
+  },
   neu() { if (brauchtName()) oeffne(null, false); },
   solo() { if (!name && $('#name') && !$('#name').value.trim()) $('#name').value = 'Du'; if (brauchtName()) oeffne(null, true); },
-  fort() { if (!brauchtName()) return; let d; try { d = JSON.parse(lager.hol('tisch')); } catch { return; } oeffne(d.s, d.solo); },
+  fort() { if (!brauchtName()) return; let d; try { d = JSON.parse(lager.hol('tisch')); } catch { return; } oeffne(d.s, d.solo, d.code); },
   zu(b) { if (brauchtName()) location.href = `http://${b.dataset.adr}/#${new URLSearchParams({ id: ich, name })}`; },
-  beitreten() { if (seite === 'voll' || brauchtName()) verbinde(); },
-  platz(b) { verbinde(+b.dataset.i); },
+  beitreten() { if (seite !== 'voll' && !brauchtName()) return; if (WEB) warte(); verbinde(); },
+  platz(b) { if (WEB) warte(); verbinde(+b.dataset.i); },
   regeln() { zeigBlatt(REGELN); }, blattzu() { blatt.close(); }, punkte() { zeigPunkte(); }, heim,
   heimfrage() { S.phase === 'warten' ? heim() : frage(); },
   menue() { zeigBlatt(`<h2>Menü</h2><button class="knopf" data-a="ton">Töne und Vibration: ${ton.an ? 'an' : 'aus'}</button>${tisch && !solo ? `<div class="feld">${einladung()}</div>` : ''}<button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heimfrage">Spiel verlassen</button><button class="knopf gross" data-a="blattzu">Weiterspielen</button>`); },
@@ -329,9 +364,11 @@ const tu = {
   feld(b) { sende({ t: 'zug', a: { art: 'feld', feld: +b.dataset.i } }); },
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) tu[b.dataset.a](b); });
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'name') e.target.blur(); if (e.key === 'Enter' && e.target.id === 'code') tu.mitcode(); });
 document.addEventListener('change', e => { if (e.target.id === 'name') { name = e.target.value.trim(); lager.leg('name', name); } });
 
 if (location.hash === '#weg') { hinweis = 'Der Tisch ist gerade nicht erreichbar. Seid ihr im selben WLAN?'; history.replaceState(null, '', location.pathname); }
-zeig(); suche();
-if (GAST && name) verbinde();
+if (WEB) {
+  const lies = () => { const c = Raum.saeubere(location.hash.slice(1)); if (!c || c === code || tisch) return; if (ws) { will = false; ws.close(); S = null; seite = 'start'; } code = c; if (name) { warte(); verbinde(); } else zeig(); };
+  addEventListener('hashchange', lies); zeig(); lies();
+} else { zeig(); suche(); if (GAST && name) verbinde(); }
