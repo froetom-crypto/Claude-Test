@@ -107,6 +107,6 @@ Dateien: `karten.js` (Memes, Jahre, O-Töne als YouTube-Kennung mit Startsekunde
 
 ## Fundfunk
 
-Entdecker-Scanner im Ordner `fundfunk/`: Gegenstand vor die Kamera halten, auslösen, und ein begeisterter Professor erklärt ihn mit Fun Fact. Jeder Fund landet in einer privaten Sammlung.
+Entdecker-Scanner im Ordner `fundfunk/`: Gegenstand vor die Kamera halten, auslösen, und ein begeisterter Professor erklärt ihn. Den Fun Fact recherchiert die App per Websuche und zeigt die Quelle dazu; angezeigt werden nur Adressen, die die Suche wirklich geliefert hat. Jeder Fund landet in einer privaten Sammlung.
 
-Läuft als Artefakt auf claude.ai, weil Bilderkennung, Stimme und Sammlung von dort kommen (Berechtigungen `camera`, `sample` mit Bildern, `tts`, `db`, `user`, `ui`). Auf GitHub Pages würde die Erkennung nicht funktionieren, deshalb wird der Ordner dort nicht veröffentlicht.
+Läuft als Artefakt auf claude.ai, weil Bilderkennung, Stimme und Sammlung von dort kommen (Berechtigungen `camera`, `sample` mit Bildern und Websuche, `tts`, `db`, `user`, `ui`). Auf GitHub Pages würde die Erkennung nicht funktionieren, deshalb wird der Ordner dort nicht veröffentlicht.
