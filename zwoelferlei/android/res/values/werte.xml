@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="name">Zwölferlei</string><color name="filz">#0b4a50</color>
+<style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:statusBarColor">@color/filz</item><item name="android:navigationBarColor">@color/filz</item><item name="android:windowBackground">@color/filz</item></style></resources>

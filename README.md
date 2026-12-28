@@ -106,3 +106,19 @@ Eigenes Partyspiel im Ordner `memozaen/`: O-Ton eines Internet-Memes anhören un
 Dateien: `karten.js` (Memes, Jahre, O-Töne als YouTube-Kennung mit Startsekunde), `regeln.js` (Spielregeln), `ton.js` (Player), `spiel.js` (Oberfläche). Die Töne werden von YouTube gestreamt, das Repository enthält keine Tondateien.
 
 **Android-App:** `memozaen/android/build.sh` baut die APK. Benötigt JDK 17+, `ANDROID_BUILD_TOOLS` und `ANDROID_JAR` (siehe Skript).
+
+# Zwölferlei (Kartenspiel von −2 bis 12)
+
+Kartenspiel im Ordner `zwoelferlei/` nach den Regeln, die man von Skyjo kennt: 12 verdeckte Karten, drei gleiche übereinander kommen weg, bei 100 Punkten ist Schluss. 2 bis 8 Spieler, **jeder auf seinem eigenen Handy**, ohne Internet, Konto oder Server. Name und Gestaltung sind eigene; inoffiziell, keine Verbindung zum Hersteller von Skyjo.
+
+* **Gastgeber** (Android-App): öffnet den Tisch. Sein Handy mischt, prüft jeden Zug und schickt jedem nur, was er sehen darf.
+* **Mitspieler mit der App:** Der Tisch erscheint von selbst unter „In deiner Nähe“. Alle müssen im selben WLAN oder Hotspot sein.
+* **Mitspieler ohne App (z. B. iPhone):** QR-Code des Gastgebers scannen, das Spiel öffnet sich im Browser.
+* Bricht eine Verbindung ab, bleibt der Platz frei und das Handy meldet sich selbst zurück. Der Gastgeber kann solange den Computer ziehen lassen.
+* Allein gegen Computergegner geht es auch im Browser: https://froetom-crypto.github.io/Claude-Test/zwoelferlei/
+
+**Technik:** Der Gastgeber ruft jede Sekunde per UDP (Port 8413) ins Netz und liefert die Seite samt WebSocket auf Port 8412 aus (`android/src/de/zwoelferlei/Netz.java`). Dateien: `regeln.js` (Spielregeln, Computergegner), `tisch.js` (Gastgeber-Logik), `spiel.js` (Oberfläche), `qrcode.js` (qrcode-generator 2.0.4, MIT), `fredoka.woff2` (Schrift Fredoka, SIL OFL 1.1).
+
+**Bauen:** `zwoelferlei/android/build.sh` (JDK 17+, `ANDROID_BUILD_TOOLS`, `ANDROID_JAR`, siehe Skript).
+
+**Test:** `node zwoelferlei/test/regeln.cjs` spielt 800 Partien durch. `node zwoelferlei/test/e2e.cjs` spielt eine ganze Partie mit drei Browsern am echten Server der App.

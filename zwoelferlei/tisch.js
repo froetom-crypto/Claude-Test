@@ -1,0 +1,80 @@
+// Der Tisch läuft nur auf dem Gerät, das das Spiel geöffnet hat. Er kennt alle Karten,
+// prüft jeden Zug und schickt jedem Mitspieler nur dessen Sicht.
+class Tisch {
+  // sende(verbindung, nachricht) stellt zu; geaendert() meldet jede Änderung am Spiel
+  constructor(sende, geaendert, alt) {
+    this.sende = sende; this.geaendert = geaendert; this.wer = new Map(); this.uhr = 0; this.pause = 850;
+    this.s = alt || Regeln.neu();
+    this.s.spieler.forEach(p => { p.da = !!p.bot; });
+  }
+  empfange(v, m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'p') return this.sende(v, { t: this.platz(v) < 0 ? 'wer' : 'p' });
+    if (m.t === 'hallo') return this.hallo(v, m);
+    const i = this.platz(v);
+    if (i < 0) return this.sende(v, { t: 'wer' }); // Gastgeber war kurz weg: neu vorstellen
+    if (m.t === 'zug' && Regeln.zug(this.s, i, m.a)) this.alle();
+    else this.sende(v, { t: 'stand', s: Regeln.sicht(this.s, i) });
+    if (m.t === 'tschuess' && this.s.phase === 'warten') this.entferne(i);
+  }
+  platz(v) { return this.s.spieler.findIndex(p => !p.bot && p.id === this.wer.get(v)); }
+  hallo(v, m) {
+    const sp = this.s.spieler, id = String(m.id || '').slice(0, 40);
+    if (!id) return;
+    let p = sp.find(q => !q.bot && q.id === id);
+    const frei = sp[m.platz];
+    // Wer mit anderem Browser zurückkommt, darf einen verlassenen Platz übernehmen.
+    if (!p && frei && !frei.bot && !frei.da) { p = frei; p.id = id; }
+    if (!p) {
+      if (this.s.phase !== 'warten' || sp.length >= 8)
+        return this.sende(v, { t: 'voll', grund: this.s.phase === 'warten' ? 'voll' : 'laeuft', frei: sp.map((q, i) => ({ i, name: q.name, da: q.da })).filter(q => !q.da) });
+      let name = String(m.name || '').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Gast', n = 2;
+      const roh = name; while (sp.some(q => q.name === name)) name = roh + ' ' + n++;
+      p = { id, name }; sp.push(p);
+    }
+    this.wer.set(v, p.id); p.da = true;
+    this.alle();
+  }
+  getrennt(v) {
+    const id = this.wer.get(v); this.wer.delete(v);
+    if ([...this.wer.values()].includes(id)) return;
+    const p = this.s.spieler.find(q => q.id === id);
+    if (p) { p.da = false; this.alle(); }
+  }
+  entferne(i) {
+    if (this.s.phase !== 'warten') return;
+    const [p] = this.s.spieler.splice(i, 1);
+    for (const [v, id] of [...this.wer]) if (p && id === p.id) { this.wer.delete(v); this.sende(v, { t: 'raus' }); }
+    this.alle();
+  }
+  computerDazu() {
+    const sp = this.s.spieler;
+    if (this.s.phase !== 'warten' || sp.length >= 8) return;
+    const name = ['Ada', 'Bruno', 'Carla', 'Didi', 'Elsa', 'Fiete', 'Greta', 'Hugo'].find(n => !sp.some(p => p.name === n));
+    sp.push({ id: 'bot-' + name, name, bot: true, da: true }); this.alle();
+  }
+  start() { if (['warten', 'spielende'].includes(this.s.phase) && this.s.spieler.length > 1) { Regeln.neuesSpiel(this.s); this.alle(); } }
+  weiter() { if (this.s.phase === 'rundenende') { Regeln.neueRunde(this.s); this.alle(); } }
+  lobby() { if (this.s.phase === 'spielende') { this.s.phase = 'warten'; this.s.spieler = this.s.spieler.filter(p => p.da); this.alle(); } }
+  // Der Computer macht einen Schritt für jemanden, dessen Handy weg ist.
+  vertrete(i) {
+    const p = this.s.spieler[i];
+    if (p && !p.da && this.muss(i) && Regeln.zug(this.s, i, Regeln.computer(this.s, i))) {
+      this.alle();
+      if (this.muss(i)) setTimeout(() => this.vertrete(i), this.pause);
+    }
+  }
+  muss(i) {
+    const s = this.s;
+    return s.phase === 'aufdecken' ? s.spieler[i].karten.filter(c => c.auf).length < 2 : s.dran === i && ['ziehen', 'legen', 'umdrehen'].includes(s.phase);
+  }
+  alle() {
+    for (const v of this.wer.keys()) { const i = this.platz(v); if (i >= 0) this.sende(v, { t: 'stand', s: Regeln.sicht(this.s, i) }); }
+    this.geaendert(this.s);
+    clearTimeout(this.uhr);
+    const b = this.s.spieler.findIndex((p, i) => p.bot && this.muss(i));
+    if (b >= 0) this.uhr = setTimeout(() => { if (Regeln.zug(this.s, b, Regeln.computer(this.s, b))) this.alle(); }, this.s.phase === 'aufdecken' ? 250 : this.pause);
+  }
+  ende() { clearTimeout(this.uhr); }
+}
+if (typeof module !== 'undefined') module.exports = Tisch;
