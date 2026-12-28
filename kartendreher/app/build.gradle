@@ -1,6 +1,4 @@
 plugins { id 'com.android.application' }
-// -Pmemes baut die private Meme-Ausgabe, die neben der normalen App liegt; vorher memes-holen.py
-def memes = project.hasProperty('memes')
 android {
     namespace 'de.froetom.kartendreher'
     compileSdk 35
@@ -10,18 +8,6 @@ android {
         targetSdk 34
         versionCode 51
         versionName '1.9.32'
-        buildConfigField 'boolean', 'MEMES', "$memes"
-        manifestPlaceholders = [name: memes ? 'Meme-Dreher' : 'Kartendreher', icon: memes ? '@drawable/icon_memes' : '@drawable/icon']
-        if (memes) {
-            applicationIdSuffix '.memes'
-            versionCode 102
-            versionName 'Memes 2'
-        }
-    }
-    buildFeatures { buildConfig = true }
-    if (memes) sourceSets.main {
-        assets.srcDirs += ['src/memes/assets', '../memes']
-        res.srcDirs += 'src/memes/res'
     }
     testOptions { unitTests { includeAndroidResources = true } }
     compileOptions {

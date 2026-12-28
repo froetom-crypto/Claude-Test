@@ -63,21 +63,13 @@ final class Ceremony extends Dialog {
 
     /** Zu jeder Person ein Spruch: gern einer, der zum Spielstand passt, und keiner doppelt. */
     static List<String> jokes(Party p, List<Integer> order, Random r) {
-        List<String> pool = new ArrayList<>(java.util.Arrays.asList(BuildConfig.MEMES ? Meme.JOKES : JOKES)), out = new ArrayList<>();
+        List<String> pool = new ArrayList<>(java.util.Arrays.asList(JOKES)), out = new ArrayList<>();
         java.util.Collections.shuffle(pool, r);
         for (int rank = 0; rank < order.size(); rank++) {
             Party.Player x = p.players.get(order.get(rank));
             List<Integer> y = x.years;
             int wide = y.get(y.size() - 1) - y.get(0), middle = y.get(y.size() / 2) / 10 * 10;
             List<String> fits = new ArrayList<>();
-            if (BuildConfig.MEMES) {
-                if (x.coins == 0) fits.add("ist pleite, aber sigma");
-                if (y.size() == 1) fits.add("hat nicht mal den Tutorial-Level geschafft");
-                if (rank == 0) fits.add("hat gecooked. Komplett.");
-                fits.removeAll(out);
-                out.add(!fits.isEmpty() ? fits.get(r.nextInt(fits.size())) : pool.remove(0));
-                continue;
-            }
             if (wide >= 40) fits.add("reist " + wide + " Jahre ohne Zeitmaschine");
             if (y.size() > 3 && wide <= 20) fits.add("wohnt noch in den " + (middle < 2000 ? middle % 100 : middle) + "ern");
             if (y.size() > 3 && middle == 1960) fits.add("war bestimmt mal ein Hippie");

@@ -21,8 +21,8 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <application
         android:allowBackup="false"
-        android:icon="${icon}"
-        android:label="${name}"
+        android:icon="@drawable/icon"
+        android:label="Kartendreher"
         android:theme="@style/App">
         <activity
             android:name=".MainActivity"

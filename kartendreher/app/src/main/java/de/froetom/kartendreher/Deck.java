@@ -15,11 +15,10 @@ import java.util.function.ToIntFunction;
 
 /** Zufallskarten: alles gemischt oder ein Spiel mit beliebigen Erweiterungen. Gezogene Karten kommen erst wieder, wenn alle dran waren. */
 final class Deck {
-    static final String ALL = "alle", NONE = "keins", CARNIVAL = "karneval", MEMES = "memes"; // Karneval: eigene Karten und passende aus anderen Ausgaben
+    static final String ALL = "alle", NONE = "keins", CARNIVAL = "karneval"; // Karneval: eigene Karten und passende aus anderen Ausgaben
     static final Map<String, String> GAMES = new LinkedHashMap<>(); // Kürzel im QR-Code → Name
     static final Map<String, String> EXTRAS = new LinkedHashMap<>();
     static {
-        if (BuildConfig.MEMES) GAMES.put(MEMES, "Meme-Hits");
         GAMES.put("de", "Original");
         GAMES.put("de-aaaa0054", "Platinum Edition");
         GAMES.put("de-aaaa0039", "Rock");
@@ -42,7 +41,6 @@ final class Deck {
     ToIntFunction<String> year = key -> 0;
     /** Sehr bekannte Lieder, bei denen man die Zeit gut heraushört. */
     Set<String> easy = new HashSet<>();
-    Set<String> memes = new HashSet<>(); // nur in der Meme-Ausgabe
     Map<String, String> genres = new HashMap<>(); // Karte → Buchstaben, siehe Genre
 
     private static Filter filter(Party.Player p) {
@@ -83,7 +81,7 @@ final class Deck {
     Deck(SharedPreferences prefs) {
         this.prefs = prefs;
         drawn = new HashSet<>(prefs.getStringSet("drawn", new HashSet<>()));
-        game = prefs.getString("game", BuildConfig.MEMES ? MEMES : "de");
+        game = prefs.getString("game", "de");
         extras = new HashSet<>(prefs.getStringSet("extras", new HashSet<>()));
     }
 
@@ -112,7 +110,6 @@ final class Deck {
     private boolean contains(String key) {
         String edition = key.substring(0, key.indexOf('/'));
         if (CARNIVAL.equals(game) && Genre.match(genre(key), Genre.CARNIVAL)) return true;
-        if (MEMES.equals(game) && memes.contains(key)) return true;
         return edition.equals(game) || extras.contains(edition) || ALL.equals(game);
     }
 

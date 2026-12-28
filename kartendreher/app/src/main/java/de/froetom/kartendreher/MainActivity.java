@@ -104,7 +104,6 @@ public class MainActivity extends ComponentActivity {
     private final Map<Service, Integer> misses = new HashMap<>(); // so oft hat die App seit der Auswahl nichts gestartet
     private Service player; // diese App spielt gerade
     private String driver;
-    private Meme meme; // nur in der Meme-Ausgabe
     private Deck deck;
     private Button edition;
     private Party party; // null = keine Partie angefangen
@@ -213,14 +212,6 @@ public class MainActivity extends ComponentActivity {
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
-        if (BuildConfig.MEMES) try {
-            JSONArray hits = new JSONArray(asset("memehits.json"));
-            for (int i = 0; i < hits.length(); i++) deck.memes.add(hits.getString(i));
-            meme = new Meme(this, new JSONArray(asset("memes.json")));
-            meme.onSound = clip::quiet;
-        } catch (IOException | JSONException e) {
-            throw new IllegalStateException(e);
-        }
         deck.year = key -> cards.get(key).optInt(4);
         audio = getSystemService(AudioManager.class);
         setVolumeControlStream(AudioManager.STREAM_MUSIC); // Lautstärketasten regeln immer die Musik
@@ -228,7 +219,6 @@ public class MainActivity extends ComponentActivity {
         root.addView(webSide());
         cover = gameSide();
         root.addView(cover);
-        if (meme != null) root.addView(meme);
         setContentView(root);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
@@ -247,7 +237,6 @@ public class MainActivity extends ComponentActivity {
 
     /** Beim Öffnen, bei jedem Zurückkommen und alle fünf Minuten, solange die App offen ist. Ohne Netz bald noch einmal. */
     private void lookForUpdate(long pause) {
-        if (BuildConfig.MEMES) return; // dort läge nur die normale App
         long now = SystemClock.elapsedRealtime();
         if (looked != 0 && now - looked < (lookFailed ? Math.min(pause, 30000) : pause)) return;
         looked = now;
@@ -273,23 +262,7 @@ public class MainActivity extends ComponentActivity {
         update.offer(this);
     }
 
-    private void openTones() {
-        try {
-            if (clip.playing()) {
-                clip.toggle();
-                showClip();
-            }
-            Tones.open(this, meme, new JSONArray(asset("toene.json")));
-        } catch (IOException | JSONException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     private void labelUpdate() {
-        if (meme != null) { // hier sitzt in der Meme-Ausgabe der Knopf für die O-Töne
-            show(updateButton, updateFits() || party.phase == Party.Phase.RESULT);
-            return;
-        }
         if (update != null) updateButton.setText("Update laden: " + update.name.replace("Kartendreher ", ""));
         show(updateButton, update != null && updateFits());
     }
@@ -357,7 +330,6 @@ public class MainActivity extends ComponentActivity {
 
     @Override protected void onStop() {
         handler.removeCallbacks(poll);
-        if (meme != null) meme.clear();
         super.onStop();
     }
 
@@ -485,13 +457,9 @@ public class MainActivity extends ComponentActivity {
         partyView.setVisibility(View.GONE);
         partyView.line.setVisibility(View.GONE);
         box.addView(partyView, new LinearLayout.LayoutParams(-1, -2));
-        updateButton = button("", v -> {
-            if (meme == null) update.offer(this);
-            else openTones();
-        });
+        updateButton = button("", v -> update.offer(this));
         style(updateButton, Color.TRANSPARENT, SongCard.LIME, TEXT);
-        show(updateButton, meme != null);
-        if (meme != null) updateButton.setText("🔊 O-Töne");
+        show(updateButton, false);
         box.addView(updateButton, new LinearLayout.LayoutParams(-1, -2));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
         View randomRow = row(random, edition);
@@ -550,16 +518,11 @@ public class MainActivity extends ComponentActivity {
         @Override public void flipCard(boolean open) {
             showSolution(open);
             if (open) songCard.judge(verdict(), true);
-            if (open && meme != null) handler.postDelayed(() -> {
-                if (party != null && party.phase == Party.Phase.RESULT) react(party.winner == party.turn ? Meme.RIGHT : party.winner >= 0 ? Meme.VETO : Meme.WRONG);
-            }, 1300); // erst die Karte, dann der Gag
         }
 
         @Override public void changed() {
             if (party == null) return;
             if (party.phase != Party.Phase.PLACE) glass.stop();
-            if (meme != null && party.phase != Party.Phase.RESULT) meme.clear();
-            if (meme != null && party.phase == Party.Phase.OVER) meme.sound("cena");
             if ((party.phase == Party.Phase.TURN || party.phase == Party.Phase.OVER) && card != null) { // nächste Person oder Siegerehrung: Karte wieder verdecken
                 if (service != Service.CLIP && fallback == null) showSolution(false); // ganzer Song läuft weiter bis zum nächsten Lied
                 else {
@@ -588,15 +551,6 @@ public class MainActivity extends ComponentActivity {
             leaveParty();
             askPlayers();
         }
-    }
-
-    private void react(String when) {
-        if (party == null) return;
-        Map<String, String> names = new LinkedHashMap<>();
-        names.put("name", party.current().name);
-        names.put("sieger", party.winner < 0 ? "" : party.players.get(party.winner).name);
-        names.put("jahr", String.valueOf(party.year));
-        meme.react(when, names);
     }
 
     private int verdict() {
@@ -1037,7 +991,7 @@ public class MainActivity extends ComponentActivity {
                     }
                     startActivity(new Intent(this, HelpActivity.class).putExtra(HelpActivity.CHAPTER, which));
                 })
-                .setPositiveButton(BuildConfig.MEMES ? null : "Nach Update suchen", (d, w) -> askForUpdate())
+                .setPositiveButton("Nach Update suchen", (d, w) -> askForUpdate())
                 .show();
     }
 
@@ -1597,7 +1551,6 @@ public class MainActivity extends ComponentActivity {
     /** Die Sanduhr ist durch: Musik aus. „Weiter“ spielt das Lied trotzdem noch weiter. */
     private void timeUp() {
         if (card == null) return;
-        if (meme != null && partyMode) react(Meme.TIME);
         if (clipMode()) {
             if (clip.playing()) clip.toggle();
             showClip();
