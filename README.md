@@ -92,3 +92,11 @@ Offizielle Messwerte der Netzbetreiber zeigt die [Mobilfunk-Karte der Bundesnetz
 * `.github/workflows/e2e-live.yml`: Test der App in einem echten Browser mit echten Live-Daten (von Hand startbar)
 
 Inoffiziell, keine Gewähr. Fahrplan- und Echtzeitdaten: Transitous / DELFI.
+
+# Memozän (Meme-Zeitleiste mit O-Tönen)
+
+Eigenes Partyspiel im Ordner `memozaen/`: O-Ton eines Internet-Memes anhören und die Karte nach dem Jahr, in dem es bekannt wurde, in die Zeitleiste einsortieren. Allein mit drei Leben oder mit 2 bis 6 Teams an einem Gerät. Rein privat, deshalb **nicht** in `pages.yml` eingetragen.
+
+**Starten:** `python3 -m http.server 8000` im Repository-Ordner, dann http://localhost:8000/memozaen/ öffnen. Per Doppelklick auf die Datei spielt YouTube keinen Ton ab.
+
+Dateien: `karten.js` (Memes, Jahre, O-Töne als YouTube-Kennung mit Startsekunde), `regeln.js` (Spielregeln), `ton.js` (Player), `spiel.js` (Oberfläche). Die Töne werden von YouTube gestreamt, das Repository enthält keine Tondateien.
