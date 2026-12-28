@@ -31,22 +31,46 @@ public class CardCodeTest {
         assertNull(CardCode.parse("https://evil.com/?u=www.hitstergame.com/de/1"));
     }
 
-    /** Jeder QR-Code der Wacken-Ausgabe: malen, lesen, Karte finden. */
     @Test public void wackenCodesFuehrenZurKarte() throws Exception {
+        codesLeadToCards("0080", 320);
+    }
+
+    @Test public void refreshCodesFuehrenZurKarte() throws Exception {
+        codesLeadToCards("0075", 308);
+    }
+
+    /** Jeder QR-Code der Ausgabe: malen, lesen, Karte finden. */
+    private static void codesLeadToCards(String edition, int count) throws Exception {
         java.util.Set<Integer> known = new java.util.HashSet<>();
         for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("src/main/assets/karten.json")))
-            if (line.startsWith("[\"de-aaaa0080\", ")) known.add(Integer.parseInt(line.split(", ")[1]));
-        assertEquals(320, known.size());
-        for (int n = 1; n <= 320; n++) {
-            String url = String.format("https://www.hitstergame.com/de/aaaa0080/%05d", n);
-            com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter().encode(url, com.google.zxing.BarcodeFormat.QR_CODE, 120, 120);
-            int[] pixels = new int[120 * 120];
-            for (int i = 0; i < pixels.length; i++) pixels[i] = m.get(i % 120, i / 120) ? 0xff000000 : 0xffffffff;
-            String read = new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(120, 120, pixels)))).getText();
+            if (line.startsWith("[\"de-aaaa" + edition + "\", ")) known.add(Integer.parseInt(line.split(", ")[1]));
+        assertEquals(count, known.size());
+        for (int n = 1; n <= count; n++) {
+            String url = String.format("https://www.hitstergame.com/de/aaaa%s/%05d", edition, n);
+            com.google.zxing.common.BitMatrix m = new com.google.zxing.qrcode.QRCodeWriter().encode(url, com.google.zxing.BarcodeFormat.QR_CODE, 400, 400);
+            // Wie die Kamera mehrere leicht verschiedene Bilder: an einem einzelnen scheitert zxing bei wenigen Nummern
+            String read = null;
+            for (int tilt : new int[] {0, 3, 8}) if (read == null) read = read(m, tilt);
+            assertEquals(url, read);
             CardCode c = CardCode.parse(read);
-            assertEquals("de-aaaa0080", c.edition);
+            assertEquals("de-aaaa" + edition, c.edition);
             assertTrue(known.contains(c.number) && c.number == n);
         }
         assertEquals("de-aaaa0026", CardCode.parse("https://www.hitstergame.com/de/aaaa0027/00001").edition);
+    }
+
+    /** Liest den um einige Grad gedrehten Code; null, wenn das nicht gelingt. */
+    private static String read(com.google.zxing.common.BitMatrix m, int degrees) {
+        double cos = Math.cos(Math.toRadians(degrees)), sin = Math.sin(Math.toRadians(degrees));
+        int[] pixels = new int[400 * 400];
+        for (int i = 0; i < pixels.length; i++) {
+            int x = i % 400 - 200, y = i / 400 - 200, u = (int) Math.round(x * cos - y * sin) + 200, v = (int) Math.round(x * sin + y * cos) + 200;
+            pixels[i] = u >= 0 && v >= 0 && u < 400 && v < 400 && m.get(u, v) ? 0xff000000 : 0xffffffff;
+        }
+        try {
+            return new com.google.zxing.qrcode.QRCodeReader().decode(new com.google.zxing.BinaryBitmap(new com.google.zxing.common.HybridBinarizer(new com.google.zxing.RGBLuminanceSource(400, 400, pixels)))).getText();
+        } catch (com.google.zxing.ReaderException e) {
+            return null;
+        }
     }
 }

@@ -36,7 +36,7 @@ final class Trouble {
 
     static Trouble unknownCard(int number, String edition) {
         return new Trouble("Karte " + number + " der Ausgabe „" + edition + "“ ist nicht in der Liste.",
-                "Die App kennt nur bestimmte deutsche Ausgaben. Diese hier fehlt noch, zum Beispiel weil sie neu oder aus einem anderen Land ist.",
+                "Die App kennt nur bestimmte deutsche Ausgaben. Diese hier fehlt noch, zum Beispiel weil sie neu oder aus einem anderen Land ist. Jede Woche wird nach neuen deutschen Ausgaben gesucht. Geprüfte kommen mit einem Update dazu.",
                 "Prüfe, ob es eine neue Version der App gibt: App ganz schließen und wieder öffnen.",
                 "Nimm solange eine andere Karte oder „Zufallskarte“.",
                 "Wünsch dir die Ausgabe über „Ideen“ auf der Startseite.");

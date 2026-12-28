@@ -20,6 +20,7 @@ final class Deck {
     static final Map<String, String> EXTRAS = new LinkedHashMap<>();
     static {
         GAMES.put("de", "Original");
+        GAMES.put("de-aaaa0075", "Original Refresh");
         GAMES.put("de-aaaa0054", "Platinum Edition");
         GAMES.put("de-aaaa0039", "Rock");
         GAMES.put("de-aaaa0080", "Wacken");

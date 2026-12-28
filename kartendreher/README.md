@@ -1,6 +1,6 @@
 # Kartendreher
 
-Hitster-Karten (zwölf deutsche Ausgaben, 3356 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
+Hitster-Karten (13 deutsche Ausgaben, 3664 Karten) mit Qobuz statt Spotify spielen. Inoffizielles Fanprojekt.
 
 ## Dienste
 
@@ -24,7 +24,7 @@ Klappt das Starten nicht: „Qobuz öffnen“ → „Diagnose kopieren“ (enth�
 Bauen (JDK 17+, Android-SDK 35, Gradle 8.9+): `gradle testDebugUnitTest assembleDebug`
 
 Kartenliste: [songseeker-hitster-playlists](https://github.com/andygruber/songseeker-hitster-playlists), MIT-Lizenz (`app/src/main/assets/karten-LIZENZ.txt`).
-Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`, die Links dazu mit `python3 links-holen.py <Ordner> <Zwischenspeicher.json>`. Links, deren YouTube-Titel nicht zur Karte passt, fallen dabei weg. Von Hand geprüfte Ausgaben liegen in `ausgaben/` und haben Vorrang (Wacken: Reihenfolge mit zwei fremden Playlists verglichen, Jahre von Neuauflagen auf das Original berichtigt).
+Neu erzeugen: `python3 karten-holen.py <Ordner mit den CSV-Dateien>`, die Links dazu mit `python3 links-holen.py <Ordner> <Zwischenspeicher.json>`. Links, deren YouTube-Titel nicht zur Karte passt, fallen dabei weg. Von Hand geprüfte Ausgaben liegen in `ausgaben/` und haben Vorrang (Wacken: Reihenfolge mit zwei fremden Playlists verglichen, Jahre von Neuauflagen auf das Original berichtigt; Original Refresh: 279 Lieder mit den Jahren der schon geprüften Ausgaben, 29 neue mit Apple verglichen. Die Nummern stammen dort nur aus einer Quelle).
 
 Vollständige Interpreten (Bands, Duette, Gäste) stehen in `interpreten.json`, abgeglichen mit Apple und Deezer; `karten-holen.py` trägt sie ein.
 Cover, Remixe und ihre Vorlagen stehen in `originale.txt`. Danach `python3 originale-holen.py` ausführen, auch nach jedem `karten-holen.py`. Die Liste ist von Hand erstellt und nicht vollständig.
@@ -37,7 +37,9 @@ Bei **jeder** neuen Version zuerst `python3 neue-ausgaben.py` laufen lassen. Es 
 2. `karten-holen.py`, `links-holen.py`, `lieder-suchen.cjs`, `originale-holen.py` ausführen (neue Cover vorher in `originale.txt` eintragen). Karten ohne passendes Lied bleiben ohne Hörprobe und werden nie als Zufallskarte gezogen.
 3. In `Deck.java` und `EDITIONS` (`web/index.html`) benennen, die Zahl der Ausgaben im Test anpassen.
 
-Gefunden, aber Jahre noch ungeprüft: Hip-Hop, Battle of the Generations, Original (Neuauflage), Flying Mic, Amazon.
+Eine geplante Aufgabe sucht jeden Mittwoch danach; die App sagt das im Hinweis bei unbekannten Karten (`Trouble.unknownCard`). Endet die Aufgabe, muss der Satz dort weg.
+
+Gefunden, aber Jahre noch ungeprüft: Hip-Hop, Battle of the Generations, Flying Mic, Amazon.
 
 ## Zufallskarte
 

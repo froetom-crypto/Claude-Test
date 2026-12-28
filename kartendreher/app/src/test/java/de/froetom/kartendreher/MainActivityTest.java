@@ -402,7 +402,7 @@ public class MainActivityTest {
         deck.choose(Deck.ALL, java.util.Collections.emptySet());
         java.util.Set<String> editions = new java.util.HashSet<>();
         for (int i = 0; i < 2000; i++) editions.add(deck.draw(songs, k -> false).split("/")[0]);
-        assertEquals(13, editions.size());
+        assertEquals(14, editions.size());
     }
 
     @Test public void zufallsknopfSpieltVerdecktUndAuswahlWirdGemerkt() {
