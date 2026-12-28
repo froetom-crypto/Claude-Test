@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources><string name="name">Memozän</string><color name="himmel">#86d6f7</color>
+<style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar"><item name="android:statusBarColor">#15304f</item><item name="android:navigationBarColor">#1d1533</item><item name="android:windowBackground">@color/himmel</item></style></resources>
