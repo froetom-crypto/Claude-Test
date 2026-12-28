@@ -171,26 +171,28 @@ async function schreibe(f,loeschen){
 }
 
 /* ---------- Kamera ---------- */
-// Nach dem Erlauben lädt claude.ai die Seite neu. Der Wunsch vom Tippen gilt dann einmal weiter.
-const WUNSCH='fundfunk.kamera';
-function kameraTippen(){try{sessionStorage.setItem(WUNSCH,Date.now())}catch{}kameraAn()}
-async function kameraAn(){
-  status('Kamera startet …');
+// Startet beim Öffnen, nach dem Zurückkehren und auf Tippen. leise: Meldungen eines Scans stehen lassen.
+let startet=false;
+async function kameraAn(leise){
+  if(startet)return;startet=true;if(!leise)status('Kamera startet …');
   try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new DOMException('','NotAllowedError');
     strom?.getTracks().forEach(t=>t.stop());
     strom=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:seite},width:{ideal:1280}}});
     $('video').srcObject=strom;await $('video').play();$('video').style.transform=strom.getVideoTracks()[0].getSettings().facingMode==='user'?'scaleX(-1)':'';
-    live();$('drehen').hidden=false;status('Kamera läuft. Halte etwas ins Bild und drück Scan!');
-    keineKamera=false;$('live').hidden=true;try{sessionStorage.removeItem(WUNSCH)}catch{}
+    if(document.hidden){kameraAus();return} // beim Zurückkehren neu
+    if(!beschaeftigt)live();$('drehen').hidden=false;if(!leise)status('Kamera läuft. Halte etwas ins Bild und drück Scan!');
+    strom.getVideoTracks()[0].onended=()=>{kameraAus();if(!document.hidden)kameraAn(true)};
+    keineKamera=false;$('live').hidden=true;
   }catch(e){
-    strom?.getTracks().forEach(t=>t.stop());strom=null;keineKamera=true;ruhe();$('drehen').hidden=true;$('live').hidden=!navigator.mediaDevices?.getUserMedia;
-    status({NotAllowedError:'Die Kamera ist noch nicht freigegeben. Erlaube sie und tippe auf Live. In der Claude-App geht nur Foto, im Browser auch Live.',NotFoundError:'Ich finde hier keine Kamera. Du kannst aber ein Foto scannen.',NotReadableError:'Eine andere App benutzt gerade die Kamera. Schließ sie und tippe auf Live.'}[e?.name]||'Die Live-Kamera startet nicht. Tippe auf Live oder mach ein Foto.');
-  }
+    strom?.getTracks().forEach(t=>t.stop());strom=null;keineKamera=true;if(!beschaeftigt)ruhe();$('drehen').hidden=true;$('live').hidden=!navigator.mediaDevices?.getUserMedia;
+    if(!leise)status({NotAllowedError:'Live-Kamera gesperrt. Drück Knips! und mach ein Foto, ich scanne es sofort.',NotFoundError:'Ich finde hier keine Kamera. Du kannst aber ein Foto scannen.',NotReadableError:'Eine andere App benutzt gerade die Kamera. Schließ sie und tippe auf Live.'}[e?.name]||'Die Live-Kamera startet nicht. Tippe auf Live oder mach ein Foto.');
+  }finally{startet=false}
 }
 function kameraAus(){strom?.getTracks().forEach(t=>t.stop());strom=null;$('drehen').hidden=true;if(!beschaeftigt)ruhe()}
 function live(){$('video').hidden=false;$('ruhe').style.display='none';$('standbild').hidden=true;$('los').textContent='Scan'}
 function ruhe(){$('video').hidden=true;$('standbild').hidden=true;$('ruhe').style.display='';$('los').textContent=keineKamera?'Knips!':'Start'}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&strom){kameraAus();if(!beschaeftigt)status('Kamera ist aus. Drück Start für den nächsten Fund.')}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)strom&&kameraAus();else if(!strom&&!keineKamera&&!beschaeftigt)kameraAn(true)});
 function quadrat(q,b,h,px){const c=document.createElement('canvas'),s=Math.min(b,h);c.width=c.height=px;c.getContext('2d').drawImage(q,(b-s)/2,(h-s)/2,s,s,0,0,px,px);return c}
 function ganz(q,b,h,max){const k=Math.min(1,max/Math.max(b,h)),c=document.createElement('canvas');c.width=Math.round(b*k);c.height=Math.round(h*k);c.getContext('2d').drawImage(q,0,0,c.width,c.height);return c}
 
@@ -259,14 +261,14 @@ async function scanne(q,b,h,ausschnitt){
     status(`Gefunden: ${name}!`);sucht.add(f.id);zeige(f);speichere(f);forsche(f,ton?sprich([f.text]):false);
     if(innerWidth<860)$('fund').scrollIntoView({behavior:'smooth',block:'start'});
   }catch(e){status(e?.text&&!e.code?e.text:FEHLER[e?.code]||'Da hat es im Funk geknackt. Probier es gleich nochmal!')}
-  finally{beschaeftigt=false;$('geraet').classList.remove('sucht');$('los').disabled=$('foto').disabled=false;mehrKnopf();strom?live():ruhe()}
+  finally{beschaeftigt=false;$('geraet').classList.remove('sucht');$('los').disabled=$('foto').disabled=false;mehrKnopf();strom?live():ruhe();if(!strom&&!keineKamera&&!document.hidden)kameraAn(true)}
 }
 
 /* ---------- Knöpfe ---------- */
 $('los').onclick=()=>{
   if(strom){const v=$('video');if(v.videoWidth)scanne(v,v.videoWidth,v.videoHeight,true);return}
-  keineKamera||!navigator.mediaDevices?.getUserMedia?$('aufnahme').click():kameraTippen()};
-$('live').onclick=()=>{if(!beschaeftigt)kameraTippen()};
+  keineKamera||!navigator.mediaDevices?.getUserMedia?$('aufnahme').click():kameraAn()};
+$('live').onclick=()=>{if(!beschaeftigt)kameraAn()};
 $('foto').onclick=()=>$('datei').click();
 $('drehen').onclick=()=>{if(!beschaeftigt){seite=seite==='user'?'environment':'user';kameraAn()}};
 for(const i of['aufnahme','datei'])$(i).onchange=async e=>{
@@ -278,6 +280,6 @@ $('ton').onclick=()=>{ton=!ton;tonZeigen();if(!ton)stumm();try{localStorage.setI
 $('mehr').onclick=()=>{if(!beschaeftigt&&!sucht.has(aktuell.id)){status('Moment, ich wälze meine Quellen …');forsche(aktuell,ton)}};
 $('weg').onclick=()=>{if($('weg').textContent!=='Wirklich löschen?')return $('weg').textContent='Wirklich löschen?';stumm();const f=aktuell;funde=funde.filter(x=>x.id!==f.id);speichere(f,true);zeige(funde[0]||BEISPIEL)};
 tonZeigen();zeige(BEISPIEL);album();
-try{const w=Number(sessionStorage.getItem(WUNSCH));sessionStorage.removeItem(WUNSCH);if(w&&Date.now()-w<60000)kameraAn()}catch{}
+kameraAn();
 }
 </script></body></html>
