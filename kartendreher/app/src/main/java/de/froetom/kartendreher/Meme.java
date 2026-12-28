@@ -36,7 +36,9 @@ import java.util.Random;
 /** Nur in der Meme-Ausgabe (-Pmemes): Bild mit Spruch und O-Ton, legt sich kurz über das Spiel. Tippen räumt es weg. */
 final class Meme extends View {
     static final String RIGHT = "right", WRONG = "wrong", VETO = "veto", TIME = "time";
-    private static final int POP = 260, LEAST = 3400, FADE = 250;
+    private static final int POP = 260, LEAST = 3400, MOST = 7000, FADE = 250;
+
+    private static final AudioAttributes KIND = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
 
     static final String[] JOKES = {
             "hat Main-Character-Energy", "ist lowkey der GOAT", "hat gecooked, nur leider Wasser", "bekommt Aura auf Raten",
@@ -58,7 +60,9 @@ final class Meme extends View {
     private Bitmap bitmap;
     private long begin;
     private int length;
-    private final Runnable end = this::clear;
+    /** true, solange ein O-Ton läuft: die eigene Musik soll dann leiser sein. */
+    java.util.function.Consumer<Boolean> onSound = on -> { };
+    private final Runnable end = this::hide; // ein langer O-Ton läuft ohne Bild zu Ende
 
     Meme(Context c, JSONArray all) {
         super(c);
@@ -86,7 +90,7 @@ final class Meme extends View {
         meme = all.optJSONObject(index);
         this.names = names;
         bitmap = picture(meme.optString("bild"));
-        length = Math.max(LEAST, sound(meme.optString("ton")) + 200);
+        length = Math.min(MOST, Math.max(LEAST, sound(meme.optString("ton")) + 200));
         begin = SystemClock.uptimeMillis();
         setContentDescription("Meme: " + fill(meme.optString("text")));
         setVisibility(VISIBLE);
@@ -94,12 +98,17 @@ final class Meme extends View {
         postDelayed(end, length);
     }
 
+    /** Bild und Ton weg */
     void clear() {
+        hide();
+        silence();
+    }
+
+    private void hide() {
         removeCallbacks(end);
         setVisibility(GONE);
         bitmap = null;
         meme = null;
-        silence();
     }
 
     private Bitmap picture(String name) {
@@ -116,23 +125,62 @@ final class Meme extends View {
         silence();
         MediaPlayer p = new MediaPlayer();
         try (AssetFileDescriptor f = getContext().getAssets().openFd("meme/" + name + ".mp3")) {
-            AudioAttributes kind = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-            p.setAudioAttributes(kind);
+            p.setAudioAttributes(KIND);
             p.setDataSource(f.getFileDescriptor(), f.getStartOffset(), f.getLength());
             p.prepare();
             p.setOnCompletionListener(x -> {
                 if (x == player) silence();
             });
-            focus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(kind).build();
-            audio.requestAudioFocus(focus);
-            p.start();
             player = p;
+            start(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
             return p.getDuration();
         } catch (IOException | RuntimeException e) {
             Log.w("Kartendreher", "O-Ton " + name, e);
             p.release();
+            player = null;
             return 0;
         }
+    }
+
+    private void start(int gain) {
+        focus = new AudioFocusRequest.Builder(gain).setAudioAttributes(KIND).build();
+        audio.requestAudioFocus(focus);
+        onSound.accept(true);
+        player.start();
+    }
+
+    /** Lange Aufnahme aus dem Netz. done: true = läuft jetzt, false = lädt nicht. */
+    void stream(String url, java.util.function.Consumer<Boolean> done) {
+        silence();
+        MediaPlayer p = new MediaPlayer();
+        player = p;
+        p.setAudioAttributes(KIND);
+        p.setOnPreparedListener(x -> {
+            if (x != player) return;
+            start(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT);
+            done.accept(true);
+        });
+        p.setOnCompletionListener(x -> {
+            if (x == player) silence();
+        });
+        p.setOnErrorListener((x, what, extra) -> {
+            if (x == player) {
+                silence();
+                done.accept(false);
+            }
+            return true;
+        });
+        try {
+            p.setDataSource(url);
+            p.prepareAsync();
+        } catch (IOException e) {
+            silence();
+            done.accept(false);
+        }
+    }
+
+    boolean sounding() {
+        return player != null;
     }
 
     void silence() {
@@ -140,6 +188,7 @@ final class Meme extends View {
         player = null;
         if (focus != null) audio.abandonAudioFocusRequest(focus);
         focus = null;
+        onSound.accept(false);
     }
 
     private String fill(String s) {

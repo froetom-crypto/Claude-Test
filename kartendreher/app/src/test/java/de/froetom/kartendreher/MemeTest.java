@@ -85,6 +85,52 @@ public class MemeTest {
         assertEquals(deck.memes.size(), deck.count(songs, Filter.ALL));
     }
 
+    @Test public void jederTonAufDemBrettIstDa() throws Exception {
+        Set<String> files = new HashSet<>(Arrays.asList(RuntimeEnvironment.getApplication().getAssets().list("meme"))), seen = new HashSet<>();
+        JSONArray board = read("toene.json");
+        for (int i = 0; i < board.length(); i++) {
+            JSONArray tones = board.getJSONObject(i).getJSONArray("toene");
+            for (int k = 0; k < tones.length(); k++) {
+                String name = tones.getJSONArray(k).getString(1);
+                assertTrue(name, files.contains(name + ".mp3") && seen.add(name));
+            }
+        }
+    }
+
+    @Test public void folgenKommenVomWdrNeuesteZuerst() throws Exception {
+        String item = "<item><title>Top 5 und neue Töne (%s)</title><enclosure url=\"https://wdr.example/%s.mp3\" length=\"1\"/></item>";
+        String feed = "<rss><title>1LIVE</title>" + String.format(item, "14.12.2026", "a") + String.format(item, "21.12.2026", "b")
+                + String.format(item, "7.12.2026", "c") + String.format(item, "07.12.2026", "d") + "<item><title>kaputt</title></item></rss>";
+        java.util.List<String[]> all = Tones.episodes(feed);
+        assertEquals(3, all.size());
+        assertEquals("https://wdr.example/b.mp3", all.get(0)[2]);
+        assertEquals("7.12.2026", all.get(2)[1]);
+        Update.http = url -> feed;
+        Update.worker = Runnable::run;
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
+        java.lang.reflect.Method m = MainActivity.class.getDeclaredMethod("openTones");
+        m.setAccessible(true);
+        m.invoke(a);
+        idle(500);
+        View top = org.robolectric.shadows.ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        java.util.ArrayList<View> found = new java.util.ArrayList<>();
+        top.findViewsWithText(found, "Folge vom 21.12.2026", View.FIND_VIEWS_WITH_TEXT);
+        assertEquals(1, found.size());
+        found.get(0).performClick();
+        String dir = System.getenv("MEME_BILDER");
+        Bitmap b = Bitmap.createBitmap(top.getWidth(), top.getHeight(), Bitmap.Config.ARGB_8888);
+        top.draw(new Canvas(b));
+        if (dir != null) try (FileOutputStream o = new FileOutputStream(new File(dir, "toene.png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 90, o);
+        }
+        org.robolectric.shadows.ShadowDialog.getLatestDialog().dismiss();
+        Bitmap h = Bitmap.createBitmap(a.getWindow().getDecorView().getWidth(), a.getWindow().getDecorView().getHeight(), Bitmap.Config.ARGB_8888);
+        a.getWindow().getDecorView().draw(new Canvas(h));
+        if (dir != null) try (FileOutputStream o = new FileOutputStream(new File(dir, "start.png"))) {
+            h.compress(Bitmap.CompressFormat.PNG, 90, o);
+        }
+    }
+
     private void draw(String size) throws Exception {
         MainActivity a = Robolectric.buildActivity(MainActivity.class).setup().get();
         View root = a.getWindow().getDecorView();

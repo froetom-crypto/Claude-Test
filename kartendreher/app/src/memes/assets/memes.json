@@ -30,5 +30,18 @@
  {"wann":"time","bild":"sorry","ton":"years","text":"{name} überlegt immer noch"},
  {"wann":"time","bild":"facepalm","ton":"hour","text":"{name} denkt nach. Seit Stunden.","loecher":[[0.43,0.33,0.665,0.96,"😴"]]},
  {"wann":"time","bild":"delete","ton":"shutdown","text":"Zeit um. {name}.exe reagiert nicht mehr"},
- {"wann":"time","bild":"trash","ton":"hereWeGo","text":"","zettel":[[0.51,0.02,0.99,0.48,"Die Bedenkzeit von {name}"]]}
+ {"wann":"time","bild":"trash","ton":"hereWeGo","text":"","zettel":[[0.51,0.02,0.99,0.48,"Die Bedenkzeit von {name}"]]},
+ {"wann":"right","bild":"stonk","ton":"boom","text":"{name}. {jahr}. Boom.","loecher":[[0.11,0.07,0.32,0.5,"🗿"]]},
+ {"wann":"right","bild":"doublestonk","ton":"rizz","text":"{name}: Rizz-Level {jahr}","loecher":[[0.04,0.06,0.33,0.39,"😏"]]},
+ {"wann":"right","bild":"beautiful","ton":"wdr_duett","text":"{name} und die Karte: ein harmonisches Duett","loecher":[[0.686,0.072,0.91,0.31,"🎄"],[0.689,0.573,0.915,0.812,"🎤"]]},
+ {"wann":"wrong","bild":"notstonk","ton":"flasche","text":"{name} heute: Flasche leer!","loecher":[[0.169,0,0.328,0.333,"🍾"]]},
+ {"wann":"wrong","bild":"stonk","ton":"eier","text":"Was {name} jetzt braucht: Eier!","loecher":[[0.11,0.07,0.32,0.5,"🥚"]]},
+ {"wann":"wrong","bild":"facepalm","ton":"mist","text":"Mist.","loecher":[[0.43,0.33,0.665,0.96,"🍞"]]},
+ {"wann":"wrong","bild":"clown","ton":"falsch","text":"Das war falsch, {name}","loecher":[[0.027,0.16,0.258,0.528,"❌"]]},
+ {"wann":"wrong","bild":"clown","ton":"wdr_franko","text":"1LIVE O-Ton-Charts: „Frankophone Schwäche“","loecher":[[0.027,0.16,0.258,0.528,"🥐"]]},
+ {"wann":"veto","bild":"confusedstonk","ton":"neindoch","text":"{name}: „Nein!“ {sieger}: „Doch!“ Alle: „Ohh!“","loecher":[[0.11,0.05,0.295,0.37,"😮"]]},
+ {"wann":"veto","bild":"notstonk","ton":"emotional","text":"{sieger} klaut die Karte. {name}: Emotional Damage","loecher":[[0.169,0,0.328,0.333,"💔"]]},
+ {"wann":"time","bild":"confusedstonk","ton":"womusik","text":"Wo ist die Musik?","loecher":[[0.11,0.05,0.295,0.37,"🙉"]]},
+ {"wann":"time","bild":"lisa_presentation","ton":"fertig","text":"","zettel":[[0.17,0.1,0.78,0.56,"Die Sanduhr: „Ich habe fertig!“"]]},
+ {"wann":"time","bild":"facepalm","ton":"wdr_geburt","text":"1LIVE O-Ton-Charts: „Eine schwere Geburt“","loecher":[[0.43,0.33,0.665,0.96,"👶"]]}
 ]

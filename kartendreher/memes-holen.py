@@ -2,7 +2,7 @@
 
 Danach: gradle assembleDebug -Pmemes. Die normale App enthält davon nichts.
 """
-import io, json, pathlib, shutil, subprocess, tarfile, tempfile, urllib.request
+import io, json, pathlib, re, shutil, subprocess, tarfile, tempfile, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 
@@ -30,6 +30,27 @@ TOENE = {  # Name: (Paket, Datei, Beginn, Länge in Sekunden)
     'years': (G, S + 'spongebob-2000-years-later.mp3', 0, 4)}
 
 
+# Kurze deutsche Klassiker von myinstants.com
+KLASSIKER = {'neindoch': 'nein-doch-ohh', 'fertig': 'ich-habe-fertig', 'flasche': 'flasche-leer', 'eier': 'wir-brauchen-eier',
+             'mist': 'bernd-das-brot-mist_2JFHlnw', 'ochnee': 'och-nee-0s-13', 'emotional': 'emotional-damage-meme', 'boom': 'vine-boom',
+             'falsch': 'das-war-falsch', 'loriot': 'loriot-lottogewinn', 'polizei': 'ich-ruf-die-polizei', 'rizz': 'rizz-sound-effect',
+             'post': 'sie-haben-post', 'womusik': 'wo-ist-die-musik', 'schnitzel': 'ich-bin-ein-schnitzel', 'raufaser': 'raufasertapete'}
+# Einzelne Töne der 1LIVE O-Ton-Charts (Stand Ende Dezember 2026); ganze Folgen spielt die App direkt vom WDR
+CHARTS = {'wdr_angekommen': 'voll-angekommen-100', 'wdr_tea': 'tea-party-100', 'wdr_verspielte': 'die-verspielte-100',
+          'wdr_ekstase': 'ekstase-in-hannover-100', 'wdr_geburt': 'eine-schwere-geburt-102', 'wdr_piepen': 'von-piepen-keine-ahnung-100',
+          'wdr_haare': 'menschen-haare-emotionen-100', 'wdr_duett': 'das-harmonische-weihnachts-duett-100',
+          'wdr_busch': 'da-ist-was-im-busch-102', 'wdr_franko': 'frankophone-schwaeche-100'}
+
+
+def lade(url):
+    return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30).read()
+
+
+def chart(datei):
+    text = lade(f'https://www1.wdr.de/mediathek/audio/1live/1live-o-ton-charts/audio-{datei}.assetjsonp').decode()
+    return lade('https:' + re.search(r'"audioURL" : "([^"]+)"', text)[1])
+
+
 def paket(name):
     url = json.load(urllib.request.urlopen(f'https://registry.npmjs.org/{name}/latest', timeout=20))['dist']['tarball']
     return tarfile.open(fileobj=io.BytesIO(urllib.request.urlopen(url, timeout=60).read()))
@@ -55,5 +76,8 @@ if __name__ == '__main__':
             bild = bild.convert('RGBA' if 'A' in bild.getbands() or bild.mode == 'P' else 'RGB')
             bild.thumbnail((900, 900))
             bild.save(ZIEL / (name + '.webp'), quality=85)
-        list(pool.map(lambda t: ton(*t), [(n, lies(p, d), s, l, ordner) for n, (p, d, s, l) in TOENE.items()]))
-    print(len(BILDER), 'Bilder,', len(TOENE), 'Töne,', sum(f.stat().st_size for f in ZIEL.iterdir()) // 1024, 'KB')
+        arbeit = [(n, lies(p, d), s, l, ordner) for n, (p, d, s, l) in TOENE.items()]
+        arbeit += [(n, d, 0, 60, ordner) for n, d in zip(KLASSIKER, pool.map(lambda f: lade(f'https://www.myinstants.com/media/sounds/{f}.mp3'), KLASSIKER.values()))]
+        arbeit += [(n, d, 0, 60, ordner) for n, d in zip(CHARTS, pool.map(chart, CHARTS.values()))]
+        list(pool.map(lambda t: ton(*t), arbeit))
+    print(len(BILDER), 'Bilder,', len(TOENE) + len(KLASSIKER) + len(CHARTS), 'Töne,', sum(f.stat().st_size for f in ZIEL.iterdir()) // 1024, 'KB')

@@ -12,7 +12,11 @@ android {
         versionName '1.9.32'
         buildConfigField 'boolean', 'MEMES', "$memes"
         manifestPlaceholders = [name: memes ? 'Meme-Dreher' : 'Kartendreher', icon: memes ? '@drawable/icon_memes' : '@drawable/icon']
-        if (memes) applicationIdSuffix '.memes'
+        if (memes) {
+            applicationIdSuffix '.memes'
+            versionCode 102
+            versionName 'Memes 2'
+        }
     }
     buildFeatures { buildConfig = true }
     if (memes) sourceSets.main {

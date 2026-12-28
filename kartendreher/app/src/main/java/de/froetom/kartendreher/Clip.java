@@ -174,6 +174,12 @@ final class Clip {
         else player.start();
     }
 
+    /** Leiser, solange ein O-Ton läuft. */
+    void quiet(boolean quiet) {
+        float v = quiet ? 0.15f : 1;
+        if (ready) player.setVolume(v, v);
+    }
+
     void stop() {
         run++;
         ready = false;

@@ -217,6 +217,7 @@ public class MainActivity extends ComponentActivity {
             JSONArray hits = new JSONArray(asset("memehits.json"));
             for (int i = 0; i < hits.length(); i++) deck.memes.add(hits.getString(i));
             meme = new Meme(this, new JSONArray(asset("memes.json")));
+            meme.onSound = clip::quiet;
         } catch (IOException | JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -272,7 +273,23 @@ public class MainActivity extends ComponentActivity {
         update.offer(this);
     }
 
+    private void openTones() {
+        try {
+            if (clip.playing()) {
+                clip.toggle();
+                showClip();
+            }
+            Tones.open(this, meme, new JSONArray(asset("toene.json")));
+        } catch (IOException | JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void labelUpdate() {
+        if (meme != null) { // hier sitzt in der Meme-Ausgabe der Knopf für die O-Töne
+            show(updateButton, updateFits() || party.phase == Party.Phase.RESULT);
+            return;
+        }
         if (update != null) updateButton.setText("Update laden: " + update.name.replace("Kartendreher ", ""));
         show(updateButton, update != null && updateFits());
     }
@@ -468,9 +485,13 @@ public class MainActivity extends ComponentActivity {
         partyView.setVisibility(View.GONE);
         partyView.line.setVisibility(View.GONE);
         box.addView(partyView, new LinearLayout.LayoutParams(-1, -2));
-        updateButton = button("", v -> update.offer(this));
+        updateButton = button("", v -> {
+            if (meme == null) update.offer(this);
+            else openTones();
+        });
         style(updateButton, Color.TRANSPARENT, SongCard.LIME, TEXT);
-        show(updateButton, false);
+        show(updateButton, meme != null);
+        if (meme != null) updateButton.setText("🔊 O-Töne");
         box.addView(updateButton, new LinearLayout.LayoutParams(-1, -2));
         box.addView(scan, new LinearLayout.LayoutParams(-1, -2));
         View randomRow = row(random, edition);
