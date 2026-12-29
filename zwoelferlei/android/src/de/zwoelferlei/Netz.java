@@ -20,7 +20,7 @@ public class Netz {
     static final int PORT = 8412, RUF_PORT = 8413;
     static final String KENNUNG = "ZWOELFERLEI1|";
     private static final Set<String> ERLAUBT = new HashSet<>(Arrays.asList(
-        "index.html", "style.css", "regeln.js", "tisch.js", "funk.js", "scanner.js", "spiel.js", "qrcode.js", "fredoka.woff2"));
+        "index.html", "style.css", "regeln.js", "gegner.js", "tisch.js", "funk.js", "scanner.js", "spiel.js", "qrcode.js", "fredoka.woff2"));
 
     private final Dateien dateien;
     private final Ohr ohr;

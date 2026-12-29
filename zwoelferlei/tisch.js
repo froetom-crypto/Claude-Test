@@ -50,19 +50,19 @@ class Tisch {
     for (const [v, id] of [...this.wer]) if (p && id === p.id) { this.wer.delete(v); this.sende(v, { t: 'raus' }); }
     this.alle();
   }
-  computerDazu() {
-    const sp = this.s.spieler;
-    if (this.s.phase !== 'warten' || sp.length >= 8) return;
-    const name = ['Ada', 'Bruno', 'Carla', 'Didi', 'Elsa', 'Fiete', 'Greta', 'Hugo'].find(n => !sp.some(p => p.name === n));
-    sp.push({ id: 'bot-' + name, name, bot: true, da: true }); this.alle();
+  computerDazu(t) {
+    const sp = this.s.spieler, da = x => sp.some(p => p.bot && Gegner.wer(p.bot) === x), g = Gegner.wer(t) || Gegner.liste.find(x => !da(x));
+    if (this.s.phase !== 'warten' || sp.length >= 8 || !g || da(g)) return;
+    sp.push({ id: 'bot-' + g.id, name: sp.some(p => p.name === g.name) ? g.name + ' (PC)' : g.name, bot: `${g.id}:${Gegner.grad(Gegner.wer(t) ? t : g.id)}`, da: true }); this.alle();
   }
+  staerke(i, n) { const p = this.s.spieler[i]; if (this.s.phase === 'warten' && p && p.bot && Gegner.liste[n]) { p.bot = `${Gegner.wer(p.bot).id}:${n}`; this.alle(); } }
   start() { if (['warten', 'spielende'].includes(this.s.phase) && this.s.spieler.length > 1) { Regeln.neuesSpiel(this.s); this.alle(); } }
   weiter() { if (this.s.phase === 'rundenende') { Regeln.neueRunde(this.s); this.alle(); } }
   lobby() { if (this.s.phase === 'spielende') { this.s.phase = 'warten'; this.s.spieler = this.s.spieler.filter(p => p.da); this.alle(); } }
   // Der Computer macht einen Schritt für jemanden, dessen Handy weg ist.
   vertrete(i) {
     const p = this.s.spieler[i];
-    if (p && !p.da && this.muss(i) && Regeln.zug(this.s, i, Regeln.computer(this.s, i))) {
+    if (p && !p.da && this.muss(i) && Regeln.zug(this.s, i, Gegner.zug(this.s, i))) {
       this.alle();
       if (this.muss(i)) setTimeout(() => this.vertrete(i), this.pause);
     }
@@ -77,7 +77,7 @@ class Tisch {
     this.geaendert(this.s);
     clearTimeout(this.uhr);
     const b = this.s.spieler.findIndex((p, i) => p.bot && this.muss(i));
-    if (b >= 0) this.uhr = setTimeout(() => { if (Regeln.zug(this.s, b, Regeln.computer(this.s, b))) this.alle(); }, this.s.phase === 'aufdecken' ? 250 : this.pause);
+    if (b >= 0) this.uhr = setTimeout(() => { if (Regeln.zug(this.s, b, Gegner.zug(this.s, b, this.s.spieler[b].bot))) this.alle(); }, this.s.phase === 'aufdecken' ? 250 : this.pause);
   }
   ende() { clearTimeout(this.uhr); }
 }

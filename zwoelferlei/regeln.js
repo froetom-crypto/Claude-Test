@@ -14,7 +14,7 @@ const Regeln = (() => {
     const d = mische(deck());
     s.runde++;
     s.spieler.forEach(p => { p.karten = d.splice(0, 12).map(v => ({ v, auf: false })); });
-    Object.assign(s, { stapel: d, ablage: [d.pop()], hand: null, phase: 'aufdecken', dran: -1, beginnt: s.runde === 1 ? -1 : s.schluss, schluss: -1, zuletzt: null });
+    Object.assign(s, { stapel: d, ablage: [d.pop()], hand: null, phase: 'aufdecken', dran: -1, beginnt: s.runde === 1 ? -1 : s.schluss, schluss: -1, zuletzt: null, seit: s.n });
   }
   function neuesSpiel(s) {
     s.spieler.forEach(p => { p.summe = 0; p.runden = []; });
@@ -100,7 +100,7 @@ const Regeln = (() => {
   const sicht = (s, ich) => ({
     phase: s.phase, runde: s.runde, dran: s.dran, schluss: s.schluss, doppelt: s.doppelt, hand: s.hand, zuletzt: s.zuletzt, ich,
     stapel: s.stapel ? s.stapel.length : 0, ablage: s.ablage ? s.ablage.slice(-1)[0] ?? null : null,
-    spieler: s.spieler.map(p => ({ name: p.name, bot: !!p.bot, da: !!p.da, summe: p.summe, runden: p.runden,
+    spieler: s.spieler.map(p => ({ name: p.name, bot: p.bot || false, da: !!p.da, summe: p.summe, runden: p.runden,
       karten: p.karten && p.karten.map(c => c ? (c.auf ? c.v : '?') : null) }))
   });
 

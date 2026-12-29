@@ -51,10 +51,10 @@ const ton = (() => {
 const brumm = m => { if (ton.an && navigator.vibrate) navigator.vibrate(m); };
 
 // ---------- Verbindung ----------
-let standNr = 0;
+let standNr = 0, kopieNr = 0;
 function empfang(m) {
   if (m.t === 'smile') return smile(m.wer, m.e);
-  if (m.t === 'kopie') { kopie = m.s; return; }
+  if (m.t === 'kopie') { kopie = m.s; kopieNr = m.nr; return; }
   if (m.t === 'jetzt') return uebernimm();
   if (m.t === 'wer') sende({ t: 'hallo', id: meinId, name });
   else if (m.t === 'stand') { voll = null; seite = 'spiel'; standNr = m.nr; neuerStand(m.s); }
@@ -86,7 +86,7 @@ if (GAST || WEB) {
   setInterval(() => {
     if (!will || !ws) return;
     if (WEB && kopie && S && S.phase !== 'warten') return wache();
-    if (Date.now() - gehoert > 11000) { const w = ws; w.onclose(); w.onclose = null; w.close(); gehoert = Date.now(); } else sende({ t: 'p', nr: standNr });
+    if (Date.now() - gehoert > 11000) { const w = ws; w.onclose(); w.onclose = null; w.close(); gehoert = Date.now(); } else sende({ t: 'p', nr: standNr, kopie: kopieNr });
   }, 4000);
   addEventListener('visibilitychange', () => { if (!document.hidden && will && (WEB ? Date.now() - gehoert > 6000 : ws.readyState > 1)) verbinde(); });
 }
@@ -94,8 +94,8 @@ if (GAST || WEB) {
 // Der Gastgeber gibt einem Mitspieler laufend eine Sicherung des Tischs. Meldet er sich nicht mehr,
 // führt dessen Handy das Spiel weiter. Gezählt wird nur, solange dieses Handy wach und selbst verbunden ist.
 function wache() {
-  if (++still === 1) { sende({ t: 'p', nr: standNr }); return; }
-  ws.echo(); sende({ t: 'p', nr: standNr });
+  if (++still === 1) { sende({ t: 'p', nr: standNr, kopie: kopieNr }); return; }
+  ws.echo(); sende({ t: 'p', nr: standNr, kopie: kopieNr });
   if (still === 3) { gestoert = true; funk.textContent = 'Der Gastgeber ist gerade weg. Einen Moment …'; funk.hidden = false; }
   if (still >= 5 && Date.now() - echo < 6000) uebernimm();
 }
@@ -118,7 +118,7 @@ function sichere(s) {
   const neu = [...tisch.wer.keys()].find(v => v !== 'lokal' && tisch.platz(v) >= 0) || null;
   if (vertreter && vertreter !== neu) raum.sende({ t: 'kopie', s: null }, vertreter);
   vertreter = neu;
-  if (neu) raum.sende({ t: 'kopie', s: { ...s, chef: tisch.platz('lokal') } }, neu);
+  if (neu) raum.sende({ t: 'kopie', nr: tisch.nr, s: { ...s, chef: tisch.platz('lokal') } }, neu);
 }
 
 function oeffne(alt, allein, altCode, id = ich) {
@@ -128,6 +128,7 @@ function oeffne(alt, allein, altCode, id = ich) {
     raum = new Raum(code, 'h', (m, v) => {
       if (m.t === 'amt') { if (m.n > Raum.amt || m.n === Raum.amt && v > raum.ich) tritZurueck(); else if (m.n < Raum.amt) raum.sende({ t: 'amt', n: Raum.amt }, null, 'h'); return; }
       zuletztDa.set(v, Date.now()); if (tisch) tisch.empfange(v, m);
+      if (tisch && m.t === 'p' && v === vertreter && m.kopie !== tisch.nr) sichere(tisch.s); // Sicherung ging verloren
     }, melde);
     // Im Netz gibt es kein „aufgelegt“: Wer sich 13 Sekunden nicht meldet, gilt als weg.
     herz = setInterval(() => { for (const [v, z] of zuletztDa) if (Date.now() - z > 13000) { zuletztDa.delete(v); tisch.getrennt(v); } }, 2000);
@@ -141,7 +142,7 @@ function oeffne(alt, allein, altCode, id = ich) {
     if (!solo && G) G.info(JSON.stringify({ id: ich, name, n: s.spieler.length, offen: s.phase === 'warten' }));
   }, alt);
   tisch.empfange('lokal', { t: 'hallo', id: meinId, name });
-  if (solo && !alt) { tisch.computerDazu(); tisch.computerDazu(); }
+  if (solo && !alt) (lager.hol('gegner') || 'kalle,bruno').split(',').forEach(g => tisch.computerDazu(g));
 }
 // Ruft alle am Tisch auf, sich (wieder) vorzustellen, und fragt, ob inzwischen ein anderer Gastgeber ist.
 function melde() { if (raum) { raum.sende({ t: 'amt', n: Raum.amt }, null, 'h'); raum.sende({ t: 'wer' }, '*'); } }
@@ -217,7 +218,7 @@ function zeigStart() {
     <button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>
     <section class="feld"><label for="code">Bei Freunden mitspielen<span class="codefeld"><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Tisch-Code"><button class="klein" data-a="mitcode">Los</button></span></label>${SCAN}</section>
     ${alt ? '<button class="knopf" data-a="fort">Letztes Spiel fortsetzen</button>' : ''}
-    <div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="solo">Allein üben</button></div></main>`;
+    <div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="solo">Mit Trainer üben</button></div></main>`;
   else if (GAST) app.innerHTML = `<main class="start">${kopf}<button class="knopf gross" data-a="beitreten">Mitspielen</button><button class="knopf" data-a="regeln">Spielregeln</button></main>`;
   else app.innerHTML = `<main class="start">${kopf}
     ${G ? `<section class="feld"><h2>In deiner Nähe</h2><div id="nahe"></div>${SCAN}</section><button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>`
@@ -255,12 +256,31 @@ function einladung() {
   return `<div class="qr">${q.createSvgTag({ scalable: true, margin: 8 })}<div><h2>Mitspielen</h2><p>Mit der App: Dein Tisch erscheint von selbst.</p><p>iPhone oder ohne App: Code scannen.</p></div></div>
   <p class="leise">Oder im Browser öffnen: <b>${esc(a.slice(0, 2).map(x => `http://${x}:${port}`).join(' oder '))}</b></p>`;
 }
+// Trainer zum Antippen, vom Anfänger bis zum Meister, jeder in der Stärke verstellbar.
+// Welche Stufe man allein schon geschlagen hat, steht als Krone dabei.
+const siege = () => (lager.hol('siege') || '').split(',').filter(Boolean);
+function gegnerListe() {
+  const sp = S.spieler, k = siege();
+  return Gegner.liste.map((g, n) => {
+    const i = sp.findIndex(p => p.bot && Gegner.wer(p.bot) === g), da = i >= 0, t = da ? Gegner.grad(sp[i].bot) : n, w = Gegner.liste[t];
+    return `<div class="gg g${n >> 1} ${da ? 'da' : ''}"><button class="ggw" data-a="${da ? 'entferne' : 'bot'}" data-i="${da ? i : g.id}" aria-pressed="${da}" ${!da && sp.length >= 8 ? 'disabled' : ''}><i>${g.name[0]}</i><span><b>${g.name}${k.includes(w.id) ? ' <u role="img" aria-label="Stufe schon geschlagen">👑</u>' : ''}</b><small>${w.art}</small></span><em>${w.wert}<small>${w.stufe}</small></em></button>
+    ${da ? `<div class="regler"><button data-a="staerke" data-i="${i}" data-n="${t - 1}" ${t ? '' : 'disabled'} aria-label="${g.name} schwächer">−</button><div role="img" aria-label="Schwierigkeit ${t + 1} von 8">${Gegner.liste.map((x, j) => `<s class="g${j >> 1} ${j <= t ? 'an' : ''}"></s>`).join('')}</div><button data-a="staerke" data-i="${i}" data-n="${t + 1}" ${t < 7 ? '' : 'disabled'} aria-label="${g.name} stärker">+</button></div>` : ''}</div>`;
+  }).join('');
+}
 function zeigLobby() {
+  if (blattArt === 'gegner') $('#ggs').innerHTML = gegnerListe();
+  if (solo) {
+    const n = S.spieler.length - 1;
+    app.innerHTML = `<main class="start"><div class="kopf"><h2>Wähle deine Trainer</h2><button class="klein" data-a="heimfrage">Zurück</button></div>
+    <p class="leise">Tippe an, gegen wen du spielst: einen bis sieben. Mit − und + stellst du ein, wie gut sie sind.</p><section class="feld ggs">${gegnerListe()}</section>
+    <button class="knopf gross unten" data-a="start" ${n ? '' : 'disabled'}>${n ? `Gegen ${n === 1 ? esc(S.spieler.find((p, i) => i !== S.ich).name) : n + ' Trainer'} spielen` : 'Wähle einen Trainer'}</button></main>`;
+    return;
+  }
   const sp = S.spieler;
-  app.innerHTML = `<main class="start"><div class="kopf"><h2>${solo ? 'Gegen den Computer' : tisch ? 'Dein Tisch' : 'Du bist dabei'}</h2><button class="klein" data-a="heimfrage">Verlassen</button></div>
-  ${tisch && !solo ? `<section class="feld" id="einladung">${einladung()}</section>` : ''}
-  <section class="feld"><h2>${sp.length} von 8 Spielern</h2><ul class="liste">${sp.map((p, i) => `<li><span>${esc(p.name)}<small>${i === S.ich ? 'Das bist du' : p.bot ? 'Computer' : p.da ? 'Bereit' : 'Handy gerade weg'}</small></span>${tisch && i !== S.ich ? `<button class="klein" style="background:var(--tief)" data-a="entferne" data-i="${i}" aria-label="${esc(p.name)} entfernen">Entfernen</button>` : ''}</li>`).join('')}</ul>
-  ${tisch && sp.length < 8 ? '<button class="klein" data-a="bot">Computergegner dazu</button>' : ''}</section>
+  app.innerHTML = `<main class="start"><div class="kopf"><h2>${tisch ? 'Dein Tisch' : 'Du bist dabei'}</h2><button class="klein" data-a="heimfrage">Verlassen</button></div>
+  ${tisch ? `<section class="feld" id="einladung">${einladung()}</section>` : ''}
+  <section class="feld"><h2>${sp.length} von 8 Spielern</h2><ul class="liste">${sp.map((p, i) => `<li><span>${esc(p.name)}<small>${i === S.ich ? 'Das bist du' : p.bot ? (g => g ? `Trainer, ${g.stufe}, Stärke ${g.wert}` : 'Computer')(Gegner.finde(p.bot)) : p.da ? 'Bereit' : 'Handy gerade weg'}</small></span>${tisch && i !== S.ich ? `<button class="klein" style="background:var(--tief)" data-a="entferne" data-i="${i}" aria-label="${esc(p.name)} entfernen">Entfernen</button>` : ''}</li>`).join('')}</ul>
+  ${tisch && sp.length < 8 ? '<button class="klein" data-a="gegner">Trainer dazu (Computer)</button>' : ''}</section>
   ${tisch ? `<button class="knopf gross" data-a="start" ${sp.length < 2 ? 'disabled' : ''}>${sp.length < 2 ? 'Warte auf Mitspieler' : 'Karten geben'}</button>` : '<p class="puls">Gleich geht es los. Der Gastgeber gibt die Karten.</p>'}
   <button class="knopf" data-a="regeln">Spielregeln</button></main>`;
 }
@@ -316,6 +336,17 @@ function punkteSprung(v) {
 }
 const schnell = i => `<button class="wurf" data-a="smile" data-i="${i}" aria-label="${SMILES[i]} schicken">${SMILES[i]}</button>`;
 
+// Der stärkste Trainer schlägt einen Zug vor. Er kennt dabei nur, was offen liegt.
+function tipp() {
+  if (!tisch || !amZug()) return;
+  const a = Gegner.zug(tisch.s, S.ich, 'ada'), k = S.spieler[S.ich].karten, ab = S.ablage, h = S.hand && S.hand.v;
+  const e = $(a.art === 'stapel' ? '#stapel' : a.art === 'feld' ? `[data-f="${S.ich}-${a.feld}"]` : '#ablage .k');
+  const drei = v => [4, 8].every(d => k[(a.feld + d) % 12] === v), alt = k[a.feld];
+  const t = a.art === 'stapel' ? `Zieh lieber vom Stapel, die ${zahl(ab)} hilft dir wenig.` : a.art === 'ablage' ? `Nimm die offene ${zahl(ab)}.` : a.art === 'weg' ? `Leg die ${zahl(h)} ab und deck eine Karte auf.`
+    : S.phase === 'umdrehen' ? 'Deck diese Karte auf.' : drei(h) ? `Hierhin: Das sind drei Gleiche, die Reihe verschwindet!` : alt === '?' ? `Tausch die ${zahl(h)} gegen diese verdeckte Karte.` : `Tausch die ${zahl(h)} gegen deine ${zahl(alt)}.`;
+  $('.sag').textContent = '💡 ' + t; document.querySelectorAll('.rat').forEach(x => x.classList.remove('rat')); if (e) e.classList.add('rat');
+}
+
 function zeigTisch(gibt) {
   const g = S.spieler.map((p, i) => ({ ...p, i })), n = g.length;
   const andere = Array.from({ length: n - 1 }, (_, d) => g[(S.ich + 1 + d) % n]), m = g[S.ich], [text, jetzt] = ansage();
@@ -325,11 +356,11 @@ function zeigTisch(gibt) {
   const fehlt = tisch && g.find(p => !p.da && (S.dran === p.i && !ende || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2));
   app.innerHTML = `<main class="tisch ${h ? 'hat' : ''} ${ab ? 'meinzug' : ''}"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}<button class="klein" data-a="menue">Menü</button></div>
   <section class="andere ${n > 5 ? 'viele' : ''}" style="--sp:${sp};--mb:min(${n <= 3 ? '122px,14.5dvh' : '104px,13dvh'})">${andere.map(p => `<div data-p="${p.i}" class="gegner ${S.dran === p.i || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2 ? 'dran' : ''} ${p.da ? '' : 'fort'}"><p><span>${esc(p.name)}</span><b data-s="${p.i}">${zahl(summe(p.karten))}</b></p><div class="ges">${strich(p)}<small>${zahl(live(p))}</small></div><div class="brett" role="img" aria-label="Karten von ${esc(p.name)}: ${p.karten.map(v => v === null ? 'leer' : wie(v)).join(', ')}">${p.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${p.i}-${i}"></div>` : karte(v, `data-f="${p.i}-${i}" style="--n:${i}"`, gibt ? 'gibt' : '')).join('')}</div></div>`).join('')}</section>
-  <section class="mitte"><div class="reihe3">${solo ? '' : `<div class="wuerfe">${schnell(0)}${schnell(1)}</div>`}<div class="stapel">
+  <section class="mitte"><div class="reihe3">${solo ? '<div class="wuerfe"></div>' : `<div class="wuerfe">${schnell(0)}${schnell(1)}</div>`}<div class="stapel">
     <div class="st"><div class="platz">${taste('?', darf('stapel'), 'id="stapel" data-a="stapel"', 'Vom Stapel ziehen')}</div>Stapel</div>
     <div class="handteil"><div class="platz leer" id="hand">${h ? karte(h.v) : ''}</div>${h ? 'Gezogen' : '&nbsp;'}</div>
     <div><div class="platz leer" id="ablage">${S.ablage !== null ? taste(S.ablage, darf('ablage'), 'data-a="ablage"', ab && h.von === 'stapel' ? 'Gezogene Karte ablegen' : `Offene Karte ${zahl(S.ablage)}`) : ab ? '<button class="k geht" data-a="ablage" aria-label="Karte zurücklegen"></button>' : ''}</div>${ab ? (h.von === 'stapel' ? 'Ablegen' : 'Zurücklegen') : 'Offen'}</div>
-  </div>${solo ? '' : `<div class="wuerfe">${schnell(5)}<button class="wurf mehrw" data-a="smiles" aria-label="Mehr Reaktionen">•••</button></div>`}</div><p class="sag ${jetzt ? 'jetzt' : ''}" role="status">${esc(text)}</p>
+  </div>${solo ? `<div class="wuerfe"><button class="wurf" data-a="tipp" ${jetzt && S.phase !== 'aufdecken' ? '' : 'disabled'} aria-label="Tipp vom Trainer">💡</button><small>Tipp</small></div>` : `<div class="wuerfe">${schnell(5)}<button class="wurf mehrw" data-a="smiles" aria-label="Mehr Reaktionen">•••</button></div>`}</div><p class="sag ${jetzt ? 'jetzt' : ''}" role="status">${esc(text)}</p>
   ${ende ? '<button class="knopf gross" data-a="punkte">Punkte ansehen</button>' : fehlt ? `<button class="klein" data-a="vertrete" data-i="${fehlt.i}">Computer für ${esc(fehlt.name)} ziehen lassen</button>` : ''}</section>
   ${meinStand(m)}
   <section class="meins"><div class="brett">${m.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${m.i}-${i}"></div>` : taste(v, darf('feld', i), `data-a="feld" data-i="${i}" data-f="${m.i}-${i}" style="--n:${i}"`, `Reihe ${(i >> 2) + 1}, Spalte ${i % 4 + 1}: ${wie(v)}`).replace('class="k ', `class="k ${gibt ? 'gibt ' : ''}`)).join('')}</div></section></main>`;
@@ -402,8 +433,14 @@ function zeigPunkte() {
   const ende = S.phase === 'spielende', runde = ende || S.phase === 'rundenende', sp = S.spieler.map((p, i) => ({ ...p, i })).sort((a, b) => a.summe - b.summe);
   const siegt = sp.filter(p => p.summe === sp[0].summe), n = sp[0].runden.length, e = S.spieler[S.schluss];
   const kopf = ende ? `<div class="sieg">${karte(sp[0].summe).replace(/f-(neg|null|gut|mittel|hoch)/, 'f-neg')}<h2>${siegt.some(p => p.i === S.ich) ? (siegt.length > 1 ? 'Du gewinnst mit!' : 'Du hast gewonnen!') : esc(siegt.map(p => p.name).join(' und ')) + (siegt.length > 1 ? ' gewinnen' : ' gewinnt')}</h2></div>` : `<h2>${runde ? `Punkte nach Runde ${S.runde}` : 'Punktestand'}</h2>`;
-  const chef = tisch ? (ende ? '<div class="reihe"><button class="knopf gross" data-a="nochmal">Noch ein Spiel</button><button class="knopf" data-a="lobby">Mitspieler ändern</button></div>' : '<button class="knopf gross" data-a="weiter">Nächste Runde</button>') : `<p class="puls">Der Gastgeber startet ${ende ? 'das nächste Spiel' : 'die nächste Runde'}.</p>`;
-  zeigBlatt(`${kopf}${runde && S.doppelt ? `<p><b>${S.schluss === S.ich ? 'Du hast' : esc(e.name) + ' hat'}</b> die Runde beendet, aber nicht allein die wenigsten Punkte. Die Runde zählt doppelt.</p>` : ''}
+  // Allein gegen Computer gewonnen: Kronen merken
+  let krone = '';
+  if (ende && solo && siegt.length === 1 && siegt[0].i === S.ich) {
+    const alt = siege(), b = S.spieler.filter(p => Gegner.finde(p.bot)).map(p => ({ id: Gegner.finde(p.bot).id, name: p.name, wert: Gegner.finde(p.bot).wert })); lager.leg('siege', [...new Set([...alt, ...b.map(g => g.id)])].join(','));
+    if (b.length) krone = `<p class="krone">👑 Geschlagen: ${b.map(g => `${esc(g.name)} (${g.wert})`).join(', ')}</p>`;
+  }
+  const chef = tisch ? (ende ? '<div class="reihe"><button class="knopf gross" data-a="nochmal">Noch ein Spiel</button><button class="knopf" data-a="lobby">' + (solo ? 'Andere Trainer' : 'Mitspieler ändern') + '</button></div>' : '<button class="knopf gross" data-a="weiter">Nächste Runde</button>') : `<p class="puls">Der Gastgeber startet ${ende ? 'das nächste Spiel' : 'die nächste Runde'}.</p>`;
+  zeigBlatt(`${kopf}${krone}${runde && S.doppelt ? `<p><b>${S.schluss === S.ich ? 'Du hast' : esc(e.name) + ' hat'}</b> die Runde beendet, aber nicht allein die wenigsten Punkte. Die Runde zählt doppelt.</p>` : ''}
   <ol class="punkte">${sp.map(p => `<li><span>${esc(p.name)}${p.i === S.ich ? ' (du)' : ''}</span><small>${runde ? `${p.runden[n - 1] < 0 ? '' : '+'}${zahl(p.runden[n - 1])}` : ''}</small><b>${zahl(p.summe)}</b><div class="balken"><i style="--p:${Math.max(0, Math.min(100, p.summe))}%;--b:${p.summe >= 75 ? '#e8443a' : p.summe >= 45 ? '#ffd23f' : '#33b56c'}"></i></div></li>`).join('')}</ol>
   ${ende ? '' : '<p class="leise">Bei 100 Punkten ist das Spiel aus.</p>'}
   ${n > 1 ? `<div class="runden"><table><thead><tr><th>Runde</th>${Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('')}</tr></thead><tbody>${sp.map(p => `<tr><th>${esc(p.name)}</th>${p.runden.map(r => `<td>${zahl(r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
@@ -461,7 +498,7 @@ const tu = {
     try { await navigator.clipboard.writeText(link()); b.textContent = 'Link kopiert'; } catch { b.textContent = link(); }
   },
   neu() { if (brauchtName()) oeffne(null, false); },
-  solo() { if (!name && $('#name') && !$('#name').value.trim()) $('#name').value = 'Du'; if (brauchtName()) oeffne(null, true); },
+  solo() { if (!name && $('#name') && !$('#name').value.trim()) $('#name').value = 'Du'; if (brauchtName()) { oeffne(null, true); scrollTo(0, 0); } },
   fort() { if (!brauchtName()) return; let d; try { d = JSON.parse(lager.hol('tisch')); } catch { return; } Raum.amt = d.amt || 0; oeffne(d.s, d.solo, d.code, d.id); },
   zu(b) { if (brauchtName()) location.href = `http://${b.dataset.adr}/#${new URLSearchParams({ id: ich, name })}`; },
   beitreten() { if (seite !== 'voll' && !brauchtName()) return; if (WEB) warte(); verbinde(); },
@@ -472,7 +509,11 @@ const tu = {
   heimfrage() { S.phase === 'warten' ? heim() : frage(); },
   menue() { zeigBlatt(`<h2>Menü</h2><button class="knopf" data-a="ton">Töne und Vibration: ${ton.an ? 'an' : 'aus'}</button>${tisch && !solo ? `<div class="feld">${einladung()}</div>` : ''}<button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heimfrage">Spiel verlassen</button><button class="knopf gross" data-a="blattzu">Weiterspielen</button>`); },
   ton() { ton.um(); tu.menue(); },
-  bot() { tisch.computerDazu(); }, entferne(b) { tisch.entferne(+b.dataset.i); }, start() { tisch.start(); }, nochmal() { tisch.start(); }, weiter() { tisch.weiter(); }, lobby() { blatt.close(); tisch.lobby(); }, vertrete(b) { tisch.vertrete(+b.dataset.i); },
+  gegner() { zeigBlatt(`<h2>Trainer dazu</h2><p class="leise">Tippe an, wer mitspielt. Mit − und + stellst du ein, wie gut sie sind.</p><div class="ggs" id="ggs">${gegnerListe()}</div><button class="knopf gross unten" data-a="blattzu">Fertig</button>`, 'gegner'); },
+  bot(b) { tisch.computerDazu(b.dataset.i); tu.merkeGegner(); }, entferne(b) { tisch.entferne(+b.dataset.i); tu.merkeGegner(); },
+  staerke(b) { tisch.staerke(+b.dataset.i, +b.dataset.n); tu.merkeGegner(); },
+  tipp,
+  merkeGegner() { if (solo) lager.leg('gegner', tisch.s.spieler.map(p => p.bot).filter(Boolean).join(',') || null); }, start() { tisch.start(); }, nochmal() { tisch.start(); }, weiter() { tisch.weiter(); }, lobby() { blatt.close(); tisch.lobby(); }, vertrete(b) { tisch.vertrete(+b.dataset.i); },
   stapel() { sende({ t: 'zug', a: { art: 'stapel' } }); },
   ablage() { sende({ t: 'zug', a: { art: S.phase === 'ziehen' ? 'ablage' : S.hand.von === 'stapel' ? 'weg' : 'zurueck' } }); },
   feld(b) { sende({ t: 'zug', a: { art: 'feld', feld: +b.dataset.i } }); },

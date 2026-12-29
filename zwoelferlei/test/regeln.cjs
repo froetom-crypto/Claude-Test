@@ -39,4 +39,19 @@ for (let g = 0; g < 800; g++) {
   }
   A(s.spieler.some(p => p.summe >= 100));
 }
+// Trainer: jeder Zug gültig, jede Partie endet, auch wenn zwei Starke gleichauf liegen und keiner beenden will
+const G = require('../gegner.js'); G.liste.forEach(g => { if (g.rechnet) g.rechnet = 4; }); let trainer = 0, laengste = 0;
+for (let g = 0; g < 140; g++) {
+  const s = R.neu(), L = G.liste; s.spieler = Array.from({ length: 2 + g % 7 }, (_, i) => ({ bot: g % 2 ? L[(g + i * 3) % 8].id : ['yara', 'ada', 'viktor'][(g + i) % 3] })); R.neuesSpiel(s);
+  for (let n = 0; s.phase !== 'spielende'; n++) {
+    if (s.phase === 'rundenende') { R.neueRunde(s); continue; }
+    A(s.n - s.seit < 200 * s.spieler.length, 'Runde endet nicht'); laengste = Math.max(laengste, (s.n - s.seit) / s.spieler.length);
+    const w = s.phase === 'aufdecken' ? s.spieler.findIndex(p => p.karten.filter(c => c.auf).length < 2) : s.dran;
+    A(R.zug(s, w, G.zug(s, w, s.spieler[w].bot)), 'ungültiger Zug'); trainer++;
+  }
+}
+{ const s = tisch([[1, 1, 2, 2, 3, 3, 4, 4, 0, 0, 1, '1'], [1, 1, 2, 2, 3, 3, 4, 4, 0, 0, 1, '1']], { stapel: Array(60).fill(12), n: 0, seit: 0 }); // Patt
+  while (['ziehen', 'legen', 'umdrehen'].includes(s.phase)) { A(s.n < 1000, 'Patt endet nicht'); A(R.zug(s, s.dran, G.zug(s, s.dran, 'yara'))); } }
+A.equal(G.finde('nele:5').id, 'yara'); A.equal(G.finde('nele').id, 'nele'); A.equal(G.wer('nele:5').id, 'nele'); A.equal(G.finde(true), undefined);
+console.log(`ok: 140 Partien der Trainer, ${trainer} Züge, längste Runde ${Math.round(laengste)} Schritte je Spieler`);
 console.log(`ok: 800 Partien, ${runden} Runden, ${doppelt} doppelt gezählt, ${zuege} Züge`);

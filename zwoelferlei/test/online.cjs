@@ -36,6 +36,8 @@ fs.mkdirSync(out, { recursive: true });
   await pause(5000); const bild = p => p.evaluate(() => JSON.stringify([S.spieler, S.runde, S.phase])); const a = await bild(host);
   A.equal(await bild(mia), a); A.equal(await bild(jonas), a); await jonas.screenshot({ path: out + '/o4-punkte.png' });
   // Neues Spiel, dann schläft das Handy des Gastgebers ein: Ein Mitspieler führt weiter, der Gastgeber kommt als Mitspieler zurück
+  // Auch zwei Sicherungskopien gehen verloren, sonst spränge das Spiel bei der Übernahme auf den alten Stand zurück
+  await host.evaluate(() => { const alt = raum.sende; let n = 2; raum.sende = function (m, ...r) { if (m.t === 'kopie' && n-- > 0) return; return alt.call(this, m, ...r); }; });
   await host.evaluate(() => { blatt.close(); S.phase === 'spielende' ? tisch.start() : tisch.weiter(); });
   for (const p of [mia, jonas]) await p.waitForFunction(() => S.phase === 'aufdecken');
   await jonas.click('.wurf'); await mia.waitForSelector('.smile'); await pause(500); await mia.screenshot({ path: out + '/o5-smile.png' });
