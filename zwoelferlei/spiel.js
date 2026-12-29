@@ -296,7 +296,7 @@ const strich = p => `<span class="strich"><i style="width:${proz(live(p))}%;back
 function meinStand(m) {
   const l = live(m), rang = 1 + S.spieler.filter(p => live(p) < l).length, gleich = S.spieler.filter(p => live(p) === l).length > 1;
   return `<button class="stand" data-a="punkte" aria-label="Deine Punkte in dieser Runde: ${zahl(summe(m.karten))}. Gesamt ${zahl(l)} von 100. Punktetafel öffnen"><span class="jetztpkt"><b data-s="${S.ich}">${zahl(summe(m.karten))}</b><small>Diese Runde</small></span>
-  <span class="weg100"><span><em>${rang === 1 && !gleich ? 'Du führst!' : rang === 1 ? 'Gleichauf vorn' : `${rang}. Platz`}</em><small>Gesamt <b>${zahl(l)}</b> / 100</small></span>${strich(m)}</span></button>`;
+  <span class="weg100"><span><em>${rang === 1 && !gleich ? 'Du führst!' : rang === 1 ? '1. Platz' : `${rang}. Platz`}</em><small>Gesamt <b>${zahl(l)}</b> / 100</small></span>${strich(m)}</span></button>`;
 }
 // Punkte hüpfen, und die Veränderung steigt daneben auf
 function punkteSprung(v) {
@@ -307,7 +307,7 @@ function punkteSprung(v) {
     const ich = i === S.ich, r = e.getBoundingClientRect(), f = document.createElement('div');
     e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 420, delay: 250, easing: 'cubic-bezier(.2,1.6,.4,1)' });
     f.className = 'plus ' + (d > 0 ? 'mehr' : 'weniger'); f.textContent = (d > 0 ? '+' : '') + zahl(d); f.style.fontSize = ich ? '26px' : '17px';
-    f.style.left = r.right + (ich ? 6 : 2) + 'px'; f.style.top = r.top + 'px'; flug.append(f);
+    f.style.left = r.right + (ich ? 6 : 2) + 'px'; f.style.top = r.top - (ich ? 26 : 0) + 'px'; flug.append(f);
     f.animate([{ transform: 'translateY(8px) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1, offset: .2 }, { transform: 'translateY(-8px)', opacity: 1, offset: .7 }, { transform: 'translateY(-26px)', opacity: 0 }], { duration: 1500, delay: 250, fill: 'backwards' }).finished.then(() => f.remove(), () => f.remove());
   });
 }
@@ -320,16 +320,18 @@ function zeigTisch(gibt) {
   const ende = S.phase === 'rundenende' || S.phase === 'spielende', h = S.hand, ab = S.phase === 'legen' && amZug();
   // Fehlende Mitspieler: auch beim Aufdecken kann der Gastgeber den Computer einspringen lassen
   const fehlt = tisch && g.find(p => !p.da && (S.dran === p.i && !ende || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2));
-  app.innerHTML = `<main class="tisch"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}<button class="klein" data-a="menue">Menü</button></div>
+  app.innerHTML = `<main class="tisch ${h ? 'hat' : ''} ${ab ? 'meinzug' : ''}"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}<button class="klein" data-a="menue">Menü</button></div>
   <section class="andere ${n > 5 ? 'viele' : ''}" style="--sp:${sp};--mb:min(${n <= 3 ? '122px,14.5dvh' : '104px,13dvh'})">${andere.map(p => `<div data-p="${p.i}" class="gegner ${S.dran === p.i || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2 ? 'dran' : ''} ${p.da ? '' : 'fort'}"><p><span>${esc(p.name)}</span><b data-s="${p.i}">${zahl(summe(p.karten))}</b></p><div class="ges">${strich(p)}<small>${zahl(live(p))}</small></div><div class="brett" role="img" aria-label="Karten von ${esc(p.name)}: ${p.karten.map(v => v === null ? 'leer' : wie(v)).join(', ')}">${p.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${p.i}-${i}"></div>` : karte(v, `data-f="${p.i}-${i}" style="--n:${i}"`, gibt ? 'gibt' : '')).join('')}</div></div>`).join('')}</section>
   <section class="mitte"><div class="reihe3">${solo ? '' : `<div class="wuerfe">${schnell(0)}${schnell(1)}</div>`}<div class="stapel">
     <div class="st"><div class="platz">${taste('?', darf('stapel'), 'id="stapel" data-a="stapel"', 'Vom Stapel ziehen')}</div>Stapel</div>
-    <div><div class="platz leer" id="hand">${h ? karte(h.v) : ''}</div>${h ? 'Gezogen' : '&nbsp;'}</div>
+    <div class="handteil"><div class="platz leer" id="hand">${h ? karte(h.v) : ''}</div>${h ? 'Gezogen' : '&nbsp;'}</div>
     <div><div class="platz leer" id="ablage">${S.ablage !== null ? taste(S.ablage, darf('ablage'), 'data-a="ablage"', ab && h.von === 'stapel' ? 'Gezogene Karte ablegen' : `Offene Karte ${zahl(S.ablage)}`) : ab ? '<button class="k geht" data-a="ablage" aria-label="Karte zurücklegen"></button>' : ''}</div>${ab ? (h.von === 'stapel' ? 'Ablegen' : 'Zurücklegen') : 'Offen'}</div>
   </div>${solo ? '' : `<div class="wuerfe">${schnell(5)}<button class="wurf mehrw" data-a="smiles" aria-label="Mehr Reaktionen">•••</button></div>`}</div><p class="sag ${jetzt ? 'jetzt' : ''}" role="status">${esc(text)}</p>
   ${ende ? '<button class="knopf gross" data-a="punkte">Punkte ansehen</button>' : fehlt ? `<button class="klein" data-a="vertrete" data-i="${fehlt.i}">Computer für ${esc(fehlt.name)} ziehen lassen</button>` : ''}</section>
   ${meinStand(m)}
   <section class="meins"><div class="brett">${m.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${m.i}-${i}"></div>` : taste(v, darf('feld', i), `data-a="feld" data-i="${i}" data-f="${m.i}-${i}" style="--n:${i}"`, `Reihe ${(i >> 2) + 1}, Spalte ${i % 4 + 1}: ${wie(v)}`).replace('class="k ', `class="k ${gibt ? 'gibt ' : ''}`)).join('')}</div></section></main>`;
+  // Zuletzt getauschte oder aufgedeckte Karte bleibt markiert, bis der nächste zieht
+  const l = S.zuletzt; if (l && S.phase !== 'aufdecken' && Number.isInteger(l.feld)) { const e = $(`[data-f="${l.wer}-${l.feld}"]:not(.leer)`); if (e) e.classList.add('frisch'); }
   // Viele Gegner auf kleinem Bildschirm stehen in einer Reihe: Wer dran ist, rückt in die Mitte.
   const z = $('.viele'), d = z && $(`[data-p="${S.dran}"]`);
   if (z) { if (d) rollt = d.offsetLeft - z.offsetLeft - (z.clientWidth - d.offsetWidth) / 2; z.scrollLeft = rollt; }
