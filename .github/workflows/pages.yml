@@ -38,6 +38,8 @@ jobs:
           cp -r bildsuche netz site/
           mkdir site/memozaen && cp memozaen/*.html memozaen/*.css memozaen/*.js site/memozaen/
           mkdir site/zwoelferlei && cp zwoelferlei/*.* site/zwoelferlei/
+          # Versionsnummer an die Dateien hängen, damit Handys nach dem Neuladen nie alte Teile zeigen
+          sed -i -E "s/(src|href)=\"([a-z]+\.(js|css))\"/\1=\"\2?v=${GITHUB_SHA::8}\"/" site/zwoelferlei/index.html
           touch site/.nojekyll
           cd site
           git init -q -b gh-pages
