@@ -1,7 +1,9 @@
 package de.zwoelferlei;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.net.*;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
@@ -15,7 +17,10 @@ import org.json.JSONObject;
 public class Spiel extends Activity {
     // von Google für App-eigene Dateien reservierter Name, es geht keine Anfrage dorthin
     private static final String HEIM = "appassets.androidplatform.net", START = "https://" + HEIM + "/index.html";
+    /** Webseite für Online-Tische, falls jemand so einen Code scannt */
+    private static final String NETZSEITE = "froetom-crypto.github.io";
     private WebView web;
+    private PermissionRequest kamera;
     private Netz netz;
     private WifiManager.MulticastLock rundruf;
     private ConnectivityManager cm;
@@ -47,6 +52,19 @@ public class Spiel extends Activity {
         s.setTextZoom(100);
         web.setBackgroundColor(0xff0b4a50);
         web.addJavascriptInterface(new Bruecke(), "Geraet");
+        web.setWebChromeClient(new WebChromeClient() {
+            // Kamera für den QR-Scanner, nur für die eigenen Seiten und nur das Bild
+            @Override public void onPermissionRequest(PermissionRequest p) {
+                String h = String.valueOf(p.getOrigin().getHost());
+                boolean bild = p.getResources().length == 1 && PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(p.getResources()[0]);
+                if (!bild || !"https".equals(p.getOrigin().getScheme()) || !(HEIM.equals(h) || NETZSEITE.equals(h))) { p.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { p.grant(p.getResources()); return; }
+                if (kamera != null) kamera.deny();
+                kamera = p;
+                requestPermissions(new String[] { Manifest.permission.CAMERA }, 1);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest p) { if (p == kamera) kamera = null; }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
@@ -58,7 +76,7 @@ public class Spiel extends Activity {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap i) { daheim = url.startsWith("https://" + HEIM + "/"); }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 String h = String.valueOf(r.getUrl().getHost());
-                return !HEIM.equals(h) && !h.matches("(10|172|192)(\\.\\d{1,3}){3}");
+                return !HEIM.equals(h) && !(NETZSEITE.equals(h) && "https".equals(r.getUrl().getScheme())) && !h.matches("(10|172|192)(\\.\\d{1,3}){3}");
             }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
                 if (r.isForMainFrame() && !HEIM.equals(r.getUrl().getHost())) v.loadUrl(START + "#weg");
@@ -67,6 +85,12 @@ public class Spiel extends Activity {
         });
         setContentView(web);
         web.loadUrl(START);
+    }
+
+    @Override public void onRequestPermissionsResult(int nr, String[] was, int[] ja) {
+        PermissionRequest p = kamera; kamera = null;
+        if (p == null) return;
+        if (ja.length > 0 && ja[0] == PackageManager.PERMISSION_GRANTED) p.grant(p.getResources()); else p.deny();
     }
 
     private byte[] lies(String f) throws IOException {
@@ -109,6 +133,6 @@ public class Spiel extends Activity {
 
     /** Zurück fragt im Spiel erst nach, vom Startbild aus schließt es die App. */
     @Override public void onBackPressed() {
-        web.evaluateJavascript("window.zurueck?zurueck():false", r -> { if (!"true".equals(r)) finish(); });
+        web.evaluateJavascript("window.zurueck?zurueck():false", r -> { if ("true".equals(r)) return; if (daheim) finish(); else web.loadUrl(START); });
     }
 }

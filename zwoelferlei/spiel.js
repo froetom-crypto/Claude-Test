@@ -2,7 +2,8 @@
 //   in der App (Gastgeber oder Suche), als Mitspieler vom Handy des Gastgebers geladen (GAST),
 //   oder auf der Webseite (WEB): online mit Tisch-Code oder solo.
 const $ = s => document.querySelector(s), app = $('#app'), blatt = $('#blatt'), flug = $('#flug'), funk = $('#funk');
-const G = window.Geraet, GAST = document.documentElement.hasAttribute('data-gast');
+// Öffnet die App einen Online-Tisch, lädt sie die Webseite. Dort zählt sie als normaler Browser.
+const G = location.hostname === 'froetom-crypto.github.io' ? undefined : window.Geraet, GAST = document.documentElement.hasAttribute('data-gast');
 const WEB = !G && !GAST && Raum.geht;
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lager = { hol(k) { try { return localStorage.getItem(k); } catch { return null; } }, leg(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* privater Modus */ } } };
@@ -199,7 +200,8 @@ const REGELN = `<h2>So wird gespielt</h2><ol class="regeln">
 let blattArt = '';
 function zeigBlatt(h, art = '') { blattArt = art; blatt.innerHTML = `<div>${h}</div>`; if (!blatt.open) blatt.showModal(); blatt.scrollTop = 0; }
 blatt.addEventListener('click', e => { if (e.target === blatt) blatt.close(); });
-blatt.addEventListener('close', () => { blattArt = ''; });
+blatt.addEventListener('close', () => { if (blattArt === 'scan') Scanner.stopp(); blattArt = ''; });
+const SCAN = Scanner.geht ? '<button class="knopf scan" data-a="scan"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M4 12h16"/></svg>QR-Code scannen</button>' : '';
 
 // ---------- Startbild und Aufstellung ----------
 function zeigStart() {
@@ -212,12 +214,12 @@ function zeigStart() {
   if (WEB && code) app.innerHTML = `<main class="start">${kopf.replace('<p>Das Kartenspiel von −2 bis 12.<br>Jeder spielt auf seinem eigenen Handy.</p>', '<p class="einladung">Du bist eingeladen!</p>')}<button class="knopf gross" data-a="beitreten">Mitspielen an Tisch ${code}</button><div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heim">Anderer Tisch</button></div></main>`;
   else if (WEB) app.innerHTML = `<main class="start">${kopf}
     <button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>
-    <section class="feld"><label for="code">Bei Freunden mitspielen<span class="codefeld"><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Tisch-Code"><button class="klein" data-a="mitcode">Los</button></span></label></section>
+    <section class="feld"><label for="code">Bei Freunden mitspielen<span class="codefeld"><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Tisch-Code"><button class="klein" data-a="mitcode">Los</button></span></label>${SCAN}</section>
     ${alt ? '<button class="knopf" data-a="fort">Letztes Spiel fortsetzen</button>' : ''}
     <div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="solo">Allein üben</button></div></main>`;
   else if (GAST) app.innerHTML = `<main class="start">${kopf}<button class="knopf gross" data-a="beitreten">Mitspielen</button><button class="knopf" data-a="regeln">Spielregeln</button></main>`;
   else app.innerHTML = `<main class="start">${kopf}
-    ${G ? `<section class="feld"><h2>In deiner Nähe</h2><div id="nahe"></div></section><button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>`
+    ${G ? `<section class="feld"><h2>In deiner Nähe</h2><div id="nahe"></div>${SCAN}</section><button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>`
       : '<p class="feld">Hier im Browser spielst du gegen den Computer. Zusammen mit anderen Handys geht es mit der Android-App.</p>'}
     ${alt ? '<button class="knopf" data-a="fort">Letztes Spiel fortsetzen</button>' : ''}
     <div class="reihe"><button class="knopf ${G ? '' : 'gross'}" data-a="solo">Gegen den Computer</button><button class="knopf" data-a="regeln">Spielregeln</button></div></main>`;
@@ -398,7 +400,7 @@ function konfetti() {
 function zeigPunkte() {
   const ende = S.phase === 'spielende', runde = ende || S.phase === 'rundenende', sp = S.spieler.map((p, i) => ({ ...p, i })).sort((a, b) => a.summe - b.summe);
   const siegt = sp.filter(p => p.summe === sp[0].summe), n = sp[0].runden.length, e = S.spieler[S.schluss];
-  const kopf = ende ? `<div class="sieg">${karte(sp[0].summe)}<h2>${siegt.some(p => p.i === S.ich) ? (siegt.length > 1 ? 'Du gewinnst mit!' : 'Du hast gewonnen!') : esc(siegt.map(p => p.name).join(' und ')) + (siegt.length > 1 ? ' gewinnen' : ' gewinnt')}</h2></div>` : `<h2>${runde ? `Punkte nach Runde ${S.runde}` : 'Punktestand'}</h2>`;
+  const kopf = ende ? `<div class="sieg">${karte(sp[0].summe).replace(/f-(neg|null|gut|mittel|hoch)/, 'f-neg')}<h2>${siegt.some(p => p.i === S.ich) ? (siegt.length > 1 ? 'Du gewinnst mit!' : 'Du hast gewonnen!') : esc(siegt.map(p => p.name).join(' und ')) + (siegt.length > 1 ? ' gewinnen' : ' gewinnt')}</h2></div>` : `<h2>${runde ? `Punkte nach Runde ${S.runde}` : 'Punktestand'}</h2>`;
   const chef = tisch ? (ende ? '<div class="reihe"><button class="knopf gross" data-a="nochmal">Noch ein Spiel</button><button class="knopf" data-a="lobby">Mitspieler ändern</button></div>' : '<button class="knopf gross" data-a="weiter">Nächste Runde</button>') : `<p class="puls">Der Gastgeber startet ${ende ? 'das nächste Spiel' : 'die nächste Runde'}.</p>`;
   zeigBlatt(`${kopf}${runde && S.doppelt ? `<p><b>${S.schluss === S.ich ? 'Du hast' : esc(e.name) + ' hat'}</b> die Runde beendet, aber nicht allein die wenigsten Punkte. Die Runde zählt doppelt.</p>` : ''}
   <ol class="punkte">${sp.map(p => `<li><span>${esc(p.name)}${p.i === S.ich ? ' (du)' : ''}</span><small>${runde ? `${p.runden[n - 1] < 0 ? '' : '+'}${zahl(p.runden[n - 1])}` : ''}</small><b>${zahl(p.summe)}</b><div class="balken"><i style="--p:${Math.max(0, Math.min(100, p.summe))}%;--b:${p.summe >= 75 ? '#e8443a' : p.summe >= 45 ? '#ffd23f' : '#33b56c'}"></i></div></li>`).join('')}</ol>
@@ -440,6 +442,18 @@ function brauchtName() {
   lager.leg('name', name); return true;
 }
 const tu = {
+  scan() {
+    // Der getippte Name soll das Scannen überstehen
+    const n = $('#name'); if (n && n.value.trim()) { name = n.value.trim(); lager.leg('name', name); }
+    zeigBlatt(`<h2>QR-Code scannen</h2><div class="sucher"><video playsinline muted autoplay></video><span></span></div><p id="scansag" role="status">Halte die Kamera auf den Code beim Gastgeber.</p><button class="knopf" data-a="blattzu">Abbrechen</button>`, 'scan');
+    Scanner.start($('.sucher video'), (t, aus) => { const p = $('#scansag'); if (p) p.textContent = t; if (aus && $('.sucher')) $('.sucher').hidden = true; }, f => {
+      brumm(60); ton.spiel('dran'); blatt.close();
+      if (f.adresse) { location.href = `http://${f.adresse}/#${new URLSearchParams({ id: ich, name })}`; return; }
+      if (!WEB) { location.href = SEITE + '#' + f.code; return; }
+      code = f.code; history.replaceState(null, '', '#' + code);
+      if (name) { warte(); verbinde(); } else { zeig(); $('#name').focus(); }
+    });
+  },
   mitcode() { const f = $('#code'), c = Raum.saeubere(f.value); if (!c) { f.value = ''; f.placeholder = '6 Zeichen, z. B. K7MPX2'; f.focus(); return; } if (!brauchtName()) return; code = c; history.replaceState(null, '', '#' + c); tu.beitreten(); },
   async teilen(b) {
     if (navigator.share) { try { await navigator.share({ title: 'Zwölferlei', text: `Spiel mit an Tisch ${code}`, url: link() }); return; } catch (e) { if (e.name === 'AbortError') return; } }
