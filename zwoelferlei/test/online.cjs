@@ -35,7 +35,7 @@ fs.mkdirSync(out, { recursive: true });
   // Neues Spiel, dann schläft das Handy des Gastgebers ein: Ein Mitspieler führt weiter, der Gastgeber kommt als Mitspieler zurück
   await host.evaluate(() => { blatt.close(); S.phase === 'spielende' ? tisch.start() : tisch.weiter(); });
   for (const p of [mia, jonas]) await p.waitForFunction(() => S.phase === 'aufdecken');
-  await jonas.click('[data-a=smiles]'); await jonas.click('[data-a=smile]'); await mia.waitForSelector('.smile'); await mia.screenshot({ path: out + '/o5-smile.png' });
+  await jonas.click('.wurf'); await mia.waitForSelector('.smile'); await pause(500); await mia.screenshot({ path: out + '/o5-smile.png' });
   await pause(process.env.FUNK ? 22000 : 26000); A.equal(await mia.evaluate(() => !!tisch), false, 'Übernahme trotz lebendem Gastgeber');
   const vorher = await bild(mia), t1 = Date.now(); await host.goto('about:blank');
   const neu = await Promise.race([mia, jonas].map(p => p.waitForFunction(() => !!tisch, null, { timeout: 60000 }).then(() => p))), rest = neu === mia ? jonas : mia;

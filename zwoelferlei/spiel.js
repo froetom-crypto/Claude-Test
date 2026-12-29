@@ -7,6 +7,7 @@ const WEB = !G && !GAST && Raum.geht;
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const lager = { hol(k) { try { return localStorage.getItem(k); } catch { return null; } }, leg(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* privater Modus */ } } };
 const ruhig = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const SMILES = ['😂', '😱', '😭', '😎', '👏', '🔥', '😡', '⏰'];
 const zahl = v => String(v).replace('-', '−');
 
 if (GAST && location.hash.length > 1) {
@@ -286,6 +287,32 @@ function ansage() {
 }
 const wie = v => v === '?' ? 'verdeckt' : zahl(v);
 
+// Live-Stand: bisherige Runden plus das, was in dieser Runde offen liegt
+const vorbei = () => S.phase === 'rundenende' || S.phase === 'spielende';
+const live = p => p.summe + (vorbei() ? 0 : summe(p.karten));
+const stufe = n => n >= 75 ? '#e8443a' : n >= 45 ? '#ffd23f' : '#33b56c';
+const proz = n => Math.max(0, Math.min(100, n));
+const strich = p => `<span class="strich"><i style="width:${proz(live(p))}%;background:${stufe(live(p))}55"></i><i style="width:${proz(Math.min(p.summe, live(p)))}%;background:${stufe(live(p))}"></i></span>`;
+function meinStand(m) {
+  const l = live(m), rang = 1 + S.spieler.filter(p => live(p) < l).length, gleich = S.spieler.filter(p => live(p) === l).length > 1;
+  return `<button class="stand" data-a="punkte" aria-label="Deine Punkte in dieser Runde: ${zahl(summe(m.karten))}. Gesamt ${zahl(l)} von 100. Punktetafel öffnen"><span class="jetztpkt"><b data-s="${S.ich}">${zahl(summe(m.karten))}</b><small>Diese Runde</small></span>
+  <span class="weg100"><span><em>${rang === 1 && !gleich ? 'Du führst!' : rang === 1 ? 'Gleichauf vorn' : `${rang}. Platz`}</em><small>Gesamt <b>${zahl(l)}</b> / 100</small></span>${strich(m)}</span></button>`;
+}
+// Punkte hüpfen, und die Veränderung steigt daneben auf
+function punkteSprung(v) {
+  if (ruhig || !v.spieler || v.runde !== S.runde || v.phase === 'warten') return;
+  S.spieler.forEach((p, i) => {
+    const a = v.spieler[i] && v.spieler[i].karten; if (!a || !p.karten) return;
+    const d = summe(p.karten) - summe(a), e = $(`[data-s="${i}"]`); if (!d || !e) return;
+    const ich = i === S.ich, r = e.getBoundingClientRect(), f = document.createElement('div');
+    e.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.45)' }, { transform: 'scale(1)' }], { duration: 420, delay: 250, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+    f.className = 'plus ' + (d > 0 ? 'mehr' : 'weniger'); f.textContent = (d > 0 ? '+' : '') + zahl(d); f.style.fontSize = ich ? '26px' : '17px';
+    f.style.left = r.right + (ich ? 6 : 2) + 'px'; f.style.top = r.top + 'px'; flug.append(f);
+    f.animate([{ transform: 'translateY(8px) scale(.6)', opacity: 0 }, { transform: 'none', opacity: 1, offset: .2 }, { transform: 'translateY(-8px)', opacity: 1, offset: .7 }, { transform: 'translateY(-26px)', opacity: 0 }], { duration: 1500, delay: 250, fill: 'backwards' }).finished.then(() => f.remove(), () => f.remove());
+  });
+}
+const schnell = i => `<button class="wurf" data-a="smile" data-i="${i}" aria-label="${SMILES[i]} schicken">${SMILES[i]}</button>`;
+
 function zeigTisch(gibt) {
   const g = S.spieler.map((p, i) => ({ ...p, i })), n = g.length;
   const andere = Array.from({ length: n - 1 }, (_, d) => g[(S.ich + 1 + d) % n]), m = g[S.ich], [text, jetzt] = ansage();
@@ -293,16 +320,21 @@ function zeigTisch(gibt) {
   const ende = S.phase === 'rundenende' || S.phase === 'spielende', h = S.hand, ab = S.phase === 'legen' && amZug();
   // Fehlende Mitspieler: auch beim Aufdecken kann der Gastgeber den Computer einspringen lassen
   const fehlt = tisch && g.find(p => !p.da && (S.dran === p.i && !ende || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2));
-  app.innerHTML = `<main class="tisch"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}${solo ? '' : '<button class="klein" data-a="smiles" aria-label="Reaktion schicken">😄</button>'}<button class="klein" data-a="punkte">Punkte</button><button class="klein" data-a="menue">Menü</button></div>
-  <section class="andere" style="--sp:${sp};--mb:${n <= 3 ? 122 : 104}px">${andere.map(p => `<div data-p="${p.i}" class="gegner ${S.dran === p.i || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2 ? 'dran' : ''} ${p.da ? '' : 'fort'}"><p><span>${esc(p.name)}</span><b>${zahl(summe(p.karten))}</b></p><div class="brett" role="img" aria-label="Karten von ${esc(p.name)}: ${p.karten.map(v => v === null ? 'leer' : wie(v)).join(', ')}">${p.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${p.i}-${i}"></div>` : karte(v, `data-f="${p.i}-${i}" style="--n:${i}"`, gibt ? 'gibt' : '')).join('')}</div></div>`).join('')}</section>
-  <section class="mitte"><div class="stapel">
+  app.innerHTML = `<main class="tisch"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}<button class="klein" data-a="menue">Menü</button></div>
+  <section class="andere ${n > 5 ? 'viele' : ''}" style="--sp:${sp};--mb:min(${n <= 3 ? '122px,14.5dvh' : '104px,13dvh'})">${andere.map(p => `<div data-p="${p.i}" class="gegner ${S.dran === p.i || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2 ? 'dran' : ''} ${p.da ? '' : 'fort'}"><p><span>${esc(p.name)}</span><b data-s="${p.i}">${zahl(summe(p.karten))}</b></p><div class="ges">${strich(p)}<small>${zahl(live(p))}</small></div><div class="brett" role="img" aria-label="Karten von ${esc(p.name)}: ${p.karten.map(v => v === null ? 'leer' : wie(v)).join(', ')}">${p.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${p.i}-${i}"></div>` : karte(v, `data-f="${p.i}-${i}" style="--n:${i}"`, gibt ? 'gibt' : '')).join('')}</div></div>`).join('')}</section>
+  <section class="mitte"><div class="reihe3">${solo ? '' : `<div class="wuerfe">${schnell(0)}${schnell(1)}</div>`}<div class="stapel">
     <div class="st"><div class="platz">${taste('?', darf('stapel'), 'id="stapel" data-a="stapel"', 'Vom Stapel ziehen')}</div>Stapel</div>
-    <div><div class="platz leer" id="hand">${h ? karte(h.v) : ''}</div>${h ? (amZug() ? 'Deine Karte' : 'Gezogen') : '&nbsp;'}</div>
+    <div><div class="platz leer" id="hand">${h ? karte(h.v) : ''}</div>${h ? 'Gezogen' : '&nbsp;'}</div>
     <div><div class="platz leer" id="ablage">${S.ablage !== null ? taste(S.ablage, darf('ablage'), 'data-a="ablage"', ab && h.von === 'stapel' ? 'Gezogene Karte ablegen' : `Offene Karte ${zahl(S.ablage)}`) : ab ? '<button class="k geht" data-a="ablage" aria-label="Karte zurücklegen"></button>' : ''}</div>${ab ? (h.von === 'stapel' ? 'Ablegen' : 'Zurücklegen') : 'Offen'}</div>
-  </div><p class="sag ${jetzt ? 'jetzt' : ''}" role="status">${esc(text)}</p>
+  </div>${solo ? '' : `<div class="wuerfe">${schnell(5)}<button class="wurf mehrw" data-a="smiles" aria-label="Mehr Reaktionen">•••</button></div>`}</div><p class="sag ${jetzt ? 'jetzt' : ''}" role="status">${esc(text)}</p>
   ${ende ? '<button class="knopf gross" data-a="punkte">Punkte ansehen</button>' : fehlt ? `<button class="klein" data-a="vertrete" data-i="${fehlt.i}">Computer für ${esc(fehlt.name)} ziehen lassen</button>` : ''}</section>
+  ${meinStand(m)}
   <section class="meins"><div class="brett">${m.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${m.i}-${i}"></div>` : taste(v, darf('feld', i), `data-a="feld" data-i="${i}" data-f="${m.i}-${i}" style="--n:${i}"`, `Reihe ${(i >> 2) + 1}, Spalte ${i % 4 + 1}: ${wie(v)}`).replace('class="k ', `class="k ${gibt ? 'gibt ' : ''}`)).join('')}</div></section></main>`;
+  // Viele Gegner auf kleinem Bildschirm stehen in einer Reihe: Wer dran ist, rückt in die Mitte.
+  const z = $('.viele'), d = z && $(`[data-p="${S.dran}"]`);
+  if (z) { if (d) rollt = d.offsetLeft - z.offsetLeft - (z.clientWidth - d.offsetWidth) / 2; z.scrollLeft = rollt; }
 }
+let rollt = 0;
 
 // ---------- Bewegung ----------
 // Eine Kopie fliegt von A nach B, das Ziel bleibt so lange unsichtbar.
@@ -336,13 +368,17 @@ function bewege(z) {
   if (z.art === 'tausch') { fliege(z.v, hand, f(z.feld), { offen: !!z.reihe }); fliege(z.alt, f(z.feld), abl, { offen: !!z.reihe }); ton.spiel('legen'); }
   if (z.reihe) { z.reihe.felder.forEach((x, n) => fliege(z.reihe.v, f(x), abl, { warte: 420 + n * 110, dauer: 480, offen: n > 0 })); ton.spiel('reihe'); if (z.wer === S.ich) brumm([30, 40, 30]); }
 }
-const SMILES = ['😂', '😱', '😭', '😎', '👏', '🔥', '😡', '⏰'];
 function smile(wer, e) {
   if (!SMILES[e] || !S || S.phase === 'warten') return;
   const z = wer === S.ich ? $('.meins') : $(`[data-p="${wer}"]`); if (!z) return;
-  const r = z.getBoundingClientRect(), d = document.createElement('div'); d.className = 'smile'; d.textContent = SMILES[e];
-  d.style.left = r.left + r.width / 2 + 'px'; d.style.top = r.top + r.height / 2 + 'px'; flug.append(d);
-  d.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 }, { transform: 'translate(-50%,-55%) scale(1.25)', opacity: 1, offset: .15 }, { transform: 'translate(-50%,-55%) scale(1)', opacity: 1, offset: .75 }, { transform: 'translate(-50%,-110%) scale(.9)', opacity: 0 }], { duration: 2200, easing: 'ease-out' }).finished.then(() => d.remove(), () => d.remove());
+  // Vom Absender groß in die Bildmitte, mit Namen; mehrere zugleich liegen leicht versetzt
+  const r = z.getBoundingClientRect(), d = document.createElement('div'), n = flug.querySelectorAll('.smile').length;
+  d.className = 'smile'; d.innerHTML = `<span>${SMILES[e]}</span><b>${wer === S.ich ? 'Du' : esc(S.spieler[wer].name)}</b>`;
+  const x = innerWidth / 2 + [0, -90, 90, -45, 45][n % 5], y = innerHeight * .42 + [0, 40, 40, -80, -80][n % 5];
+  d.style.left = x + 'px'; d.style.top = y + 'px'; flug.append(d);
+  const von = `translate(-50%,-50%) translate(${r.left + r.width / 2 - x}px,${r.top + r.height / 2 - y}px) scale(.25)`, mitte = 'translate(-50%,-50%)';
+  d.animate([{ transform: von, opacity: .3 }, { transform: mitte + ' scale(1.2) rotate(-8deg)', opacity: 1, offset: .16 }, { transform: mitte + ' rotate(6deg)', opacity: 1, offset: .26 }, { transform: mitte, opacity: 1, offset: .8 }, { transform: 'translate(-50%,-90%) scale(.8)', opacity: 0 }], { duration: ruhig ? 1800 : 2300, easing: 'ease-out' }).finished.then(() => d.remove(), () => d.remove());
+  if (wer !== S.ich) brumm(25);
   ton.spiel('karte');
 }
 function konfetti() {
@@ -379,6 +415,7 @@ function neuerStand(s) {
   zeigTisch(gibt);
   if (blatt.open && blattArt === 'punkte') zeigPunkte();
   if (v && s.zuletzt && s.zuletzt.n !== (v.zuletzt && v.zuletzt.n)) bewege(s.zuletzt);
+  if (v) punkteSprung(v);
   if (v && v.dran !== s.dran && amZug()) { ton.spiel('dran'); brumm(60); }
   if (v && v.schluss !== s.schluss && s.schluss >= 0 && !endet(s.phase)) {
     ton.spiel('schluss');
