@@ -19,7 +19,7 @@ if (!ich) { ich = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toS
 let name = lager.hol('name') || '', seite = 'start', S = null, tisch = null, solo = false, port = 0, voll = null, hinweis = '';
 let meinId = ich, ws = null, will = false, gehoert = 0, uhr = 0, adr = '', offenNach = 0;
 const nahe = new Map();
-let raum = null, code = '', herz = 0; const zuletztDa = new Map();
+let raum = null, code = '', herz = 0, kopie = null, still = 0, echo = 0, vertreter = null, gestoert = false; const zuletztDa = new Map();
 const link = () => `${location.origin}${location.pathname}#${code}`;
 
 // ---------- Töne ----------
@@ -50,6 +50,9 @@ const brumm = m => { if (ton.an && navigator.vibrate) navigator.vibrate(m); };
 
 // ---------- Verbindung ----------
 function empfang(m) {
+  if (m.t === 'smile') return smile(m.wer, m.e);
+  if (m.t === 'kopie') { kopie = m.s; return; }
+  if (m.t === 'jetzt') return uebernimm();
   if (m.t === 'wer') sende({ t: 'hallo', id: meinId, name });
   else if (m.t === 'stand') { voll = null; seite = 'spiel'; neuerStand(m.s); }
   else if (m.t === 'voll') { voll = m; seite = 'voll'; S = null; will = false; ws && ws.close(); zeig(); }
@@ -67,22 +70,62 @@ function verbinde(platz) {
   const w = ws = WEB ? new RaumLeitung(code) : new WebSocket(`ws://${location.host}/ws`);
   gehoert = Date.now();
   w.onopen = () => { w.send(JSON.stringify({ t: 'hallo', id: meinId, name, platz })); };
-  w.onmessage = e => { gehoert = Date.now(); funk.hidden = true; const m = JSON.parse(e.data); if (m.t !== 'p') empfang(m); };
-  w.onclose = () => { if (ws !== w || !will) return; funk.textContent = 'Verbindung zum Gastgeber unterbrochen. Ich versuche es weiter …'; funk.hidden = false; uhr = setTimeout(verbinde, 1500); };
+  w.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'echo') { echo = Date.now(); return; }
+    // jede Nachricht vom Gastgeber ist ein Lebenszeichen
+    gehoert = Date.now(); still = 0; if (gestoert) { gestoert = false; funk.hidden = true; }
+    if (m.t !== 'p') empfang(m);
+  };
+  w.onclose = () => { if (ws !== w || !will) return; if (!S && WEB) { uhr = setTimeout(verbinde, 300); return; } gestoert = true; funk.textContent = 'Verbindung zum Gastgeber unterbrochen. Ich versuche es weiter …'; funk.hidden = false; uhr = setTimeout(verbinde, 1500); };
 }
 if (GAST || WEB) {
   setInterval(() => {
     if (!will || !ws) return;
+    if (WEB && kopie && S && S.phase !== 'warten') return wache();
     if (Date.now() - gehoert > 11000) { const w = ws; w.onclose(); w.onclose = null; w.close(); gehoert = Date.now(); } else sende({ t: 'p' });
   }, 4000);
   addEventListener('visibilitychange', () => { if (!document.hidden && will && (WEB ? Date.now() - gehoert > 6000 : ws.readyState > 1)) verbinde(); });
 }
 
-function oeffne(alt, allein, altCode) {
-  solo = allein; S = null; blatt.close();
+// Der Gastgeber gibt einem Mitspieler laufend eine Sicherung des Tischs. Meldet er sich nicht mehr,
+// führt dessen Handy das Spiel weiter. Gezählt wird nur, solange dieses Handy wach und selbst verbunden ist.
+function wache() {
+  if (++still === 1) { sende({ t: 'p' }); return; }
+  ws.echo(); sende({ t: 'p' });
+  if (still === 3) { gestoert = true; funk.textContent = 'Der Gastgeber ist gerade weg. Einen Moment …'; funk.hidden = false; }
+  if (still >= 5 && Date.now() - echo < 6000) uebernimm();
+}
+function uebernimm() {
+  if (!kopie || tisch) return;
+  const k = kopie, alt = S && S.spieler.find((p, i) => k.spieler[i] && k.spieler[i].id !== meinId && i === k.chef);
+  kopie = null; still = 0; will = false; ws.onclose = null; ws.close(); ws = null; Raum.amt++;
+  oeffne(k, false, code, meinId);
+  meldung(`${alt ? alt.name : 'Der Gastgeber'} ist weg. Dein Handy führt den Tisch jetzt weiter.`);
+}
+function tritZurueck() {
+  clearInterval(herz); tisch.ende(); tisch = null; raum.ende(); raum = null; vertreter = null; lager.leg('tisch', null);
+  try { sessionStorage.setItem('ich', meinId); } catch { /* privater Modus */ }
+  verbinde(); meldung('Während du weg warst, hat ein anderes Handy den Tisch übernommen. Du spielst einfach weiter mit.');
+}
+let meldeUhr = 0;
+function meldung(t) { funk.textContent = t; funk.hidden = false; clearTimeout(meldeUhr); meldeUhr = setTimeout(() => { funk.hidden = true; }, 4500); }
+
+function sichere(s) {
+  const neu = [...tisch.wer.keys()].find(v => v !== 'lokal' && tisch.platz(v) >= 0) || null;
+  if (vertreter && vertreter !== neu) raum.sende({ t: 'kopie', s: null }, vertreter);
+  vertreter = neu;
+  if (neu) raum.sende({ t: 'kopie', s: { ...s, chef: tisch.platz('lokal') } }, neu);
+}
+
+function oeffne(alt, allein, altCode, id = ich) {
+  solo = allein; if (!alt || !S) S = null; blatt.close(); meinId = id;
   if (!solo && WEB) {
     code = altCode || Raum.code(); zuletztDa.clear();
-    raum = new Raum(code, 'h', (m, v) => { zuletztDa.set(v, Date.now()); if (tisch) tisch.empfange(v, m); });
+    raum = new Raum(code, 'h', (m, v) => {
+      if (m.t === 'amt') { if (m.n > Raum.amt || m.n === Raum.amt && v > raum.ich) tritZurueck(); else if (m.n < Raum.amt) raum.sende({ t: 'amt', n: Raum.amt }, null, 'h'); return; }
+      zuletztDa.set(v, Date.now()); if (tisch) tisch.empfange(v, m);
+    }, melde);
     // Im Netz gibt es kein „aufgelegt“: Wer sich 13 Sekunden nicht meldet, gilt als weg.
     herz = setInterval(() => { for (const [v, z] of zuletztDa) if (Date.now() - z > 13000) { zuletztDa.delete(v); tisch.getrennt(v); } }, 2000);
   } else if (!solo) {
@@ -90,12 +133,15 @@ function oeffne(alt, allein, altCode) {
     if (!port) { hinweis = 'Der Tisch ließ sich nicht öffnen. Bitte die App neu starten.'; return zeig(); }
   }
   tisch = new Tisch((v, m) => { if (v === 'lokal') empfang(JSON.parse(JSON.stringify(m))); else if (raum) raum.sende(m, v); else G.senden(v, JSON.stringify(m)); }, s => {
-    lager.leg('tisch', s.phase === 'warten' ? null : JSON.stringify({ s, solo, code: solo ? '' : code }));
+    lager.leg('tisch', s.phase === 'warten' ? null : JSON.stringify({ s, solo, code: solo ? '' : code, id: meinId, amt: Raum.amt }));
+    if (raum) sichere(s);
     if (!solo && G) G.info(JSON.stringify({ id: ich, name, n: s.spieler.length, offen: s.phase === 'warten' }));
   }, alt);
-  tisch.empfange('lokal', { t: 'hallo', id: ich, name });
+  tisch.empfange('lokal', { t: 'hallo', id: meinId, name });
   if (solo && !alt) { tisch.computerDazu(); tisch.computerDazu(); }
 }
+// Ruft alle am Tisch auf, sich (wieder) vorzustellen, und fragt, ob inzwischen ein anderer Gastgeber ist.
+function melde() { if (raum) { raum.sende({ t: 'amt', n: Raum.amt }, null, 'h'); raum.sende({ t: 'wer' }, '*'); } }
 // Aufruf aus der App
 window.vomGeraet = (art, id, text) => {
   if (art === 'gefunden') { try { const d = JSON.parse(text); if (d.id === ich) return; const neu = !nahe.has(d.id); nahe.set(d.id, { ...d, adr: id, z: Date.now() }); if (seite === 'start') zeigNahe(); if (neu) brumm(20); } catch { /* fremder Rundruf */ } return; }
@@ -109,6 +155,8 @@ setInterval(suche, 1500);
 function heim() {
   blatt.close(); will = false; funk.hidden = true;
   clearInterval(herz);
+  if (raum && vertreter && S && S.phase !== 'warten') raum.sende({ t: 'jetzt' }, vertreter);
+  vertreter = null; kopie = null; still = 0; Raum.amt = 0;
   if (tisch) { tisch.ende(); tisch = null; if (raum) { raum.ende(); raum = null; } } else if (ws) { sende({ t: 'tschuess' }); ws.close(); }
   S = null; seite = 'start'; code = '';
   if (WEB) history.replaceState(null, '', location.pathname);
@@ -124,7 +172,7 @@ window.zurueck = () => {
 };
 function frage() {
   const h = tisch && !solo;
-  zeigBlatt(`<h2>Spiel verlassen?</h2><p>${tisch ? (h ? 'Du bist Gastgeber: Für alle anderen hält das Spiel an. ' : '') + 'Auf dem Startbild kannst du es fortsetzen.' : 'Dein Platz bleibt frei. Du kannst jederzeit zurückkommen.'}</p>
+  zeigBlatt(`<h2>Spiel verlassen?</h2><p>${tisch ? (h ? (vertreter ? 'Die anderen spielen weiter, ein anderes Handy übernimmt den Tisch. ' : 'Du bist Gastgeber: Für alle anderen hält das Spiel an. ') : '') + 'Auf dem Startbild kannst du es fortsetzen.' : 'Dein Platz bleibt frei. Du kannst jederzeit zurückkommen.'}</p>
   <div class="reihe"><button class="knopf" data-a="blattzu">Weiterspielen</button><button class="knopf gross" data-a="heim">Verlassen</button></div>`);
 }
 
@@ -160,7 +208,7 @@ function zeigStart() {
   ${hinweis ? `<p class="feld" role="alert">${esc(hinweis)}</p>` : ''}
   <label for="name">Dein Name<input id="name" maxlength="14" autocomplete="nickname" enterkeyhint="done" placeholder="z. B. Alex" value="${esc(name)}"></label>`;
   hinweis = '';
-  if (WEB && code) app.innerHTML = `<main class="start">${kopf}<button class="knopf gross" data-a="beitreten">Mitspielen an Tisch ${code}</button><div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heim">Anderer Tisch</button></div></main>`;
+  if (WEB && code) app.innerHTML = `<main class="start">${kopf.replace('<p>Das Kartenspiel von −2 bis 12.<br>Jeder spielt auf seinem eigenen Handy.</p>', '<p class="einladung">Du bist eingeladen!</p>')}<button class="knopf gross" data-a="beitreten">Mitspielen an Tisch ${code}</button><div class="reihe"><button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heim">Anderer Tisch</button></div></main>`;
   else if (WEB) app.innerHTML = `<main class="start">${kopf}
     <button class="knopf gross" data-a="neu">Neuen Tisch öffnen</button>
     <section class="feld"><label for="code">Bei Freunden mitspielen<span class="codefeld"><input id="code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" placeholder="Tisch-Code"><button class="klein" data-a="mitcode">Los</button></span></label></section>
@@ -245,8 +293,8 @@ function zeigTisch(gibt) {
   const ende = S.phase === 'rundenende' || S.phase === 'spielende', h = S.hand, ab = S.phase === 'legen' && amZug();
   // Fehlende Mitspieler: auch beim Aufdecken kann der Gastgeber den Computer einspringen lassen
   const fehlt = tisch && g.find(p => !p.da && (S.dran === p.i && !ende || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2));
-  app.innerHTML = `<main class="tisch"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}<button class="klein" data-a="punkte">Punkte</button><button class="klein" data-a="menue">Menü</button></div>
-  <section class="andere" style="--sp:${sp};--mb:${n <= 3 ? 122 : 104}px">${andere.map(p => `<div class="gegner ${S.dran === p.i || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2 ? 'dran' : ''} ${p.da ? '' : 'fort'}"><p><span>${esc(p.name)}</span><b>${zahl(summe(p.karten))}</b></p><div class="brett" role="img" aria-label="Karten von ${esc(p.name)}: ${p.karten.map(v => v === null ? 'leer' : wie(v)).join(', ')}">${p.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${p.i}-${i}"></div>` : karte(v, `data-f="${p.i}-${i}" style="--n:${i}"`, gibt ? 'gibt' : '')).join('')}</div></div>`).join('')}</section>
+  app.innerHTML = `<main class="tisch"><div class="kopf"><h2>Runde ${S.runde}</h2>${S.schluss >= 0 && !ende ? `<span class="schluss">Letzter Zug</span>` : ''}${solo ? '' : '<button class="klein" data-a="smiles" aria-label="Reaktion schicken">😄</button>'}<button class="klein" data-a="punkte">Punkte</button><button class="klein" data-a="menue">Menü</button></div>
+  <section class="andere" style="--sp:${sp};--mb:${n <= 3 ? 122 : 104}px">${andere.map(p => `<div data-p="${p.i}" class="gegner ${S.dran === p.i || S.phase === 'aufdecken' && p.karten.filter(v => v !== '?').length < 2 ? 'dran' : ''} ${p.da ? '' : 'fort'}"><p><span>${esc(p.name)}</span><b>${zahl(summe(p.karten))}</b></p><div class="brett" role="img" aria-label="Karten von ${esc(p.name)}: ${p.karten.map(v => v === null ? 'leer' : wie(v)).join(', ')}">${p.karten.map((v, i) => v === null ? `<div class="k leer" data-f="${p.i}-${i}"></div>` : karte(v, `data-f="${p.i}-${i}" style="--n:${i}"`, gibt ? 'gibt' : '')).join('')}</div></div>`).join('')}</section>
   <section class="mitte"><div class="stapel">
     <div class="st"><div class="platz">${taste('?', darf('stapel'), 'id="stapel" data-a="stapel"', 'Vom Stapel ziehen')}</div>Stapel</div>
     <div><div class="platz leer" id="hand">${h ? karte(h.v) : ''}</div>${h ? (amZug() ? 'Deine Karte' : 'Gezogen') : '&nbsp;'}</div>
@@ -288,6 +336,15 @@ function bewege(z) {
   if (z.art === 'tausch') { fliege(z.v, hand, f(z.feld), { offen: !!z.reihe }); fliege(z.alt, f(z.feld), abl, { offen: !!z.reihe }); ton.spiel('legen'); }
   if (z.reihe) { z.reihe.felder.forEach((x, n) => fliege(z.reihe.v, f(x), abl, { warte: 420 + n * 110, dauer: 480, offen: n > 0 })); ton.spiel('reihe'); if (z.wer === S.ich) brumm([30, 40, 30]); }
 }
+const SMILES = ['😂', '😱', '😭', '😎', '👏', '🔥', '😡', '⏰'];
+function smile(wer, e) {
+  if (!SMILES[e] || !S || S.phase === 'warten') return;
+  const z = wer === S.ich ? $('.meins') : $(`[data-p="${wer}"]`); if (!z) return;
+  const r = z.getBoundingClientRect(), d = document.createElement('div'); d.className = 'smile'; d.textContent = SMILES[e];
+  d.style.left = r.left + r.width / 2 + 'px'; d.style.top = r.top + r.height / 2 + 'px'; flug.append(d);
+  d.animate([{ transform: 'translate(-50%,-50%) scale(.2)', opacity: 0 }, { transform: 'translate(-50%,-55%) scale(1.25)', opacity: 1, offset: .15 }, { transform: 'translate(-50%,-55%) scale(1)', opacity: 1, offset: .75 }, { transform: 'translate(-50%,-110%) scale(.9)', opacity: 0 }], { duration: 2200, easing: 'ease-out' }).finished.then(() => d.remove(), () => d.remove());
+  ton.spiel('karte');
+}
 function konfetti() {
   if (ruhig) return;
   const c = ['#ffd23f', '#e8443a', '#2f9be0', '#1f9d57', '#fff'], b = innerWidth, h = innerHeight;
@@ -320,6 +377,7 @@ function neuerStand(s) {
   const gibt = !!v && (v.phase === 'warten' || v.runde !== s.runde || endet(v.phase) && !endet(s.phase));
   if (gibt) { blatt.close(); clearTimeout(offenNach); ton.spiel('geben'); }
   zeigTisch(gibt);
+  if (blatt.open && blattArt === 'punkte') zeigPunkte();
   if (v && s.zuletzt && s.zuletzt.n !== (v.zuletzt && v.zuletzt.n)) bewege(s.zuletzt);
   if (v && v.dran !== s.dran && amZug()) { ton.spiel('dran'); brumm(60); }
   if (v && v.schluss !== s.schluss && s.schluss >= 0 && !endet(s.phase)) {
@@ -350,10 +408,12 @@ const tu = {
   },
   neu() { if (brauchtName()) oeffne(null, false); },
   solo() { if (!name && $('#name') && !$('#name').value.trim()) $('#name').value = 'Du'; if (brauchtName()) oeffne(null, true); },
-  fort() { if (!brauchtName()) return; let d; try { d = JSON.parse(lager.hol('tisch')); } catch { return; } oeffne(d.s, d.solo, d.code); },
+  fort() { if (!brauchtName()) return; let d; try { d = JSON.parse(lager.hol('tisch')); } catch { return; } Raum.amt = d.amt || 0; oeffne(d.s, d.solo, d.code, d.id); },
   zu(b) { if (brauchtName()) location.href = `http://${b.dataset.adr}/#${new URLSearchParams({ id: ich, name })}`; },
   beitreten() { if (seite !== 'voll' && !brauchtName()) return; if (WEB) warte(); verbinde(); },
   platz(b) { if (WEB) warte(); verbinde(+b.dataset.i); },
+  smiles() { zeigBlatt(`<h2>Reaktion schicken</h2><div class="smiles">${SMILES.map((s, i) => `<button data-a="smile" data-i="${i}">${s}</button>`).join('')}</div>`); },
+  smile(b) { blatt.close(); sende({ t: 'smile', e: +b.dataset.i }); },
   regeln() { zeigBlatt(REGELN); }, blattzu() { blatt.close(); }, punkte() { zeigPunkte(); }, heim,
   heimfrage() { S.phase === 'warten' ? heim() : frage(); },
   menue() { zeigBlatt(`<h2>Menü</h2><button class="knopf" data-a="ton">Töne und Vibration: ${ton.an ? 'an' : 'aus'}</button>${tisch && !solo ? `<div class="feld">${einladung()}</div>` : ''}<button class="knopf" data-a="regeln">Spielregeln</button><button class="knopf" data-a="heimfrage">Spiel verlassen</button><button class="knopf gross" data-a="blattzu">Weiterspielen</button>`); },
@@ -368,6 +428,17 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 document.addEventListener('change', e => { if (e.target.id === 'name') { name = e.target.value.trim(); lager.leg('name', name); } });
 
 if (location.hash === '#weg') { hinweis = 'Der Tisch ist gerade nicht erreichbar. Seid ihr im selben WLAN?'; history.replaceState(null, '', location.pathname); }
+// Bildschirm bleibt an, solange man am Tisch sitzt (die App regelt das selbst).
+let wach = null;
+async function bleibWach() { if (G || !navigator.wakeLock || document.hidden || seite !== 'spiel' || wach && !wach.released) return; try { wach = await navigator.wakeLock.request('screen'); } catch { /* z. B. Stromsparmodus */ } }
+document.addEventListener('click', bleibWach); setInterval(bleibWach, 5000);
+let versteckt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { versteckt = Date.now(); return; }
+  bleibWach(); still = 0;
+  if (raum && Date.now() - versteckt > 4000) { const j = Date.now(); for (const v of zuletztDa.keys()) zuletztDa.set(v, j); raum.wecke(); [700, 2500, 6000].forEach(t => setTimeout(melde, t)); }
+});
+
 if (WEB) {
   const lies = () => { const c = Raum.saeubere(location.hash.slice(1)); if (!c || c === code || tisch) return; if (ws) { will = false; ws.close(); S = null; seite = 'start'; } code = c; if (name) { warte(); verbinde(); } else zeig(); };
   addEventListener('hashchange', lies); zeig(); lies();

@@ -83,7 +83,11 @@ button.k:disabled{cursor:default}
 .gibt i{animation:geben .4s cubic-bezier(.2,.9,.3,1) backwards;animation-delay:calc(var(--n)*38ms)}
 @keyframes geben{from{transform:translateY(-240%) rotate(-25deg);opacity:0}}
 #flug{position:fixed;inset:0;pointer-events:none;z-index:9;overflow:hidden}#flug .k{position:absolute}
-#funk{position:fixed;z-index:20;left:16px;right:16px;bottom:var(--u);margin:auto;max-width:440px;background:#e8443a;color:#fff;border-radius:16px;padding:12px 16px;font-weight:600;text-align:center;box-shadow:0 6px 24px #0008}
+#funk{pointer-events:none;position:fixed;z-index:20;left:16px;right:16px;bottom:var(--u);margin:auto;max-width:440px;background:#e8443a;color:#fff;border-radius:16px;padding:12px 16px;font-weight:600;text-align:center;box-shadow:0 6px 24px #0008}
+
+.smile{position:absolute;font-size:72px;line-height:1;filter:drop-shadow(0 4px 8px #0008)}
+.smiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.smiles button{font-size:38px;min-height:72px;border-radius:18px;background:var(--hell)}
+.titel .einladung{color:var(--sonne);font-size:19px;font-weight:600}
 
 /* Punkte, Regeln, Menü */
 dialog{border:0;color:var(--ink);background:var(--tief);width:100%;max-width:560px;max-height:88dvh;margin:auto auto 0;padding:22px 18px var(--u);border-radius:26px 26px 0 0;overflow-y:auto;overscroll-behavior:contain}

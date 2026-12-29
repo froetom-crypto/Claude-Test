@@ -35,6 +35,8 @@ class Vermittler {
     if (art === 9) { this.an = true; this.warte = 1000; this.bereit(); }
     if (art === 3) this.daten(b.slice(2 + (b[0] << 8 | b[1]) + (kopf & 6 ? 2 : 0)));
   }
+  // Nach dem Aufwachen sind alte Leitungen oft tot, ohne dass der Browser es merkt.
+  wecke() { this.ws.onclose = null; this.ws.onmessage = null; this.ws.close(); clearInterval(this.puls); this.an = false; this.warte = 1000; this.los(); }
   sende(thema, d) { if (this.an) this.paket(0x30, thema, d); }
   ende() { this.aus = true; this.ws.close(); }
 }
@@ -47,6 +49,8 @@ class Raum {
   static saeubere(t) { const c = String(t).toUpperCase().replace(/[^A-Z0-9]/g, ''); return /^[A-HJ-NP-Z2-9]{6}$/.test(c) ? c : ''; }
 
   // rolle: 'h' Gastgeber, 'g' Mitspieler. hoere(nachricht, absender)
+  // Amt: Übernimmt ein anderes Handy den Tisch, zählt es um eins hoch. Mitspieler hören nur auf das höchste.
+  static amt = 0;
   constructor(code, rolle, hoere, bereit = () => {}) {
     this.ich = zufall(6); this.n = 0; this.gesehen = new Map(); this.v = []; this.rolle = rolle; this.aus = false;
     let offen = false;
@@ -65,17 +69,19 @@ class Raum {
     try { p = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, this.schluessel, d.slice(12)))); } catch { return; }
     if (this.aus || !(p.n > (this.gesehen.get(p.von) || 0))) return;
     this.gesehen.set(p.von, p.n);
-    if (this.rolle === 'g' && p.an !== this.ich) return;
+    if (this.rolle === 'g') { if (p.an !== this.ich && p.an !== '*' || p.amt < Raum.amt) return; Raum.amt = p.amt; }
     try { hoere(p.m, p.von); } catch (e) { setTimeout(() => { throw e; }); }
   }
-  sende(m, an) {
-    const t = new TextEncoder().encode(JSON.stringify({ von: this.ich, an, n: ++this.n, m }));
+  // zu: 'h' an den Gastgeber, 'g' an die Mitspieler
+  sende(m, an, zu = this.rolle === 'h' ? 'g' : 'h') {
+    const t = new TextEncoder().encode(JSON.stringify({ von: this.ich, an, n: ++this.n, amt: Raum.amt, m }));
     this.raus = this.raus.then(async () => {
       const iv = crypto.getRandomValues(new Uint8Array(12)), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.schluessel, t)), d = new Uint8Array(12 + c.length);
       d.set(iv); d.set(c, 12);
-      for (const v of this.v) v.sende(this.thema + (this.rolle === 'h' ? 'g' : 'h'), d);
+      for (const v of this.v) v.sende(this.thema + zu, d);
     });
   }
+  wecke() { this.v.forEach(v => v.wecke()); }
   ende() { this.raus = this.raus.then(() => { this.aus = true; this.v.forEach(v => v.ende()); }); }
 }
 
@@ -85,6 +91,8 @@ class RaumLeitung {
     this.readyState = 0;
     this.raum = new Raum(code, 'g', m => { if (this.readyState === 1) this.onmessage({ data: JSON.stringify(m) }); }, () => { if (this.readyState === 0) { this.readyState = 1; this.onopen(); } });
   }
+  // Kommt eine Nachricht an mich selbst zurück, steht meine Leitung.
+  echo() { this.raum.sende({ t: 'echo' }, this.raum.ich, 'g'); }
   send(t) { this.raum.sende(JSON.parse(t)); }
   close() { if (this.readyState < 3) { this.readyState = 3; this.raum.ende(); } }
 }

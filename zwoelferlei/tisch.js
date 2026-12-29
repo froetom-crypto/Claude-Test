@@ -13,6 +13,7 @@ class Tisch {
     if (m.t === 'hallo') return this.hallo(v, m);
     const i = this.platz(v);
     if (i < 0) return this.sende(v, { t: 'wer' }); // Gastgeber war kurz weg: neu vorstellen
+    if (m.t === 'smile') { if (Number.isInteger(m.e) && m.e >= 0 && m.e < 8) for (const w of this.wer.keys()) this.sende(w, { t: 'smile', wer: i, e: m.e }); return; }
     if (m.t === 'zug' && Regeln.zug(this.s, i, m.a)) this.alle();
     else this.sende(v, { t: 'stand', s: Regeln.sicht(this.s, i) });
     if (m.t === 'tschuess') { if (this.s.phase === 'warten') this.entferne(i); else this.getrennt(v); }

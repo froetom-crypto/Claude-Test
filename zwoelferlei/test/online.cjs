@@ -6,7 +6,7 @@ fs.mkdirSync(out, { recursive: true });
 (async () => {
   http.createServer((q, r) => fs.readFile(path.join(W, q.url === '/' ? 'index.html' : q.url.split(/[?#]/)[0]), (e, d) => { r.writeHead(e ? 404 : 200, { 'content-type': { '.css': 'text/css', '.js': 'text/javascript', '.woff2': 'font/woff2' }[path.extname(q.url)] || 'text/html' }); r.end(d); })).listen(8498);
   const br = await chromium.launch(), fehler = [], U = 'http://localhost:8498/';
-  const handy = async n => { const p = await (await br.newContext(devices['Pixel 7'])).newPage(); p.on('pageerror', e => fehler.push(n + ': ' + e.stack)); if (process.env.FUNK) await p.addInitScript(f => { window.FUNK_SERVER = f.split(','); }, process.env.FUNK); return p; };
+  const handy = async n => { const p = await (await br.newContext(devices['Pixel 7'])).newPage(); p.setDefaultTimeout(30000); p.on('pageerror', e => fehler.push(n + ': ' + e.stack)); if (process.env.FUNK) await p.addInitScript(f => { window.FUNK_SERVER = f.split(','); }, process.env.FUNK); return p; };
   const [host, mia, jonas] = [await handy('host'), await handy('mia'), await handy('jonas')];
   await host.goto(U); await pause(800); await host.screenshot({ path: out + '/o1-start.png' });
   await host.fill('#name', 'Tom'); await host.click('[data-a=neu]'); const code = await host.textContent('.code');
@@ -32,6 +32,19 @@ fs.mkdirSync(out, { recursive: true });
   }
   await pause(3000); const bild = p => p.evaluate(() => JSON.stringify([S.spieler, S.runde, S.phase])); const a = await bild(host);
   A.equal(await bild(mia), a); A.equal(await bild(jonas), a); await jonas.screenshot({ path: out + '/o4-punkte.png' });
+  // Neues Spiel, dann schläft das Handy des Gastgebers ein: Ein Mitspieler führt weiter, der Gastgeber kommt als Mitspieler zurück
+  await host.evaluate(() => { blatt.close(); S.phase === 'spielende' ? tisch.start() : tisch.weiter(); });
+  for (const p of [mia, jonas]) await p.waitForFunction(() => S.phase === 'aufdecken');
+  await jonas.click('[data-a=smiles]'); await jonas.click('[data-a=smile]'); await mia.waitForSelector('.smile'); await mia.screenshot({ path: out + '/o5-smile.png' });
+  await pause(process.env.FUNK ? 22000 : 26000); A.equal(await mia.evaluate(() => !!tisch), false, 'Übernahme trotz lebendem Gastgeber');
+  const vorher = await bild(mia), t1 = Date.now(); await host.goto('about:blank');
+  const neu = await Promise.race([mia, jonas].map(p => p.waitForFunction(() => !!tisch, null, { timeout: 60000 }).then(() => p))), rest = neu === mia ? jonas : mia;
+  console.log(`Übernahme nach ${Math.round((Date.now() - t1) / 1000)} s`); await neu.screenshot({ path: out + '/o6-uebernahme.png' });
+  await rest.waitForFunction(() => S.spieler.filter(q => q.da).length === 2); A.deepEqual(JSON.parse(await bild(rest))[0].map(p => p.karten), JSON.parse(vorher)[0].map(p => p.karten));
+  await rest.click('.meins .geht'); await neu.waitForFunction(() => S.spieler.some(p => p.karten.some(k => k !== '?')));
+  await host.goto(U); await host.click('[data-a=fort]'); await host.waitForFunction(() => !tisch && S && S.spieler.every(q => q.da)); console.log('Alter Gastgeber spielt als Mitspieler weiter');
+  // Der neue Gastgeber verlässt das Spiel absichtlich: sofortige Übergabe
+  await neu.evaluate(() => heim()); const t2 = Date.now(); await Promise.race([host, rest].map(p => p.waitForFunction(() => !!tisch))); console.log(`Übergabe beim Verlassen nach ${Date.now() - t2} ms`);
   console.log(`ok: eine Runde, ${zuege} Züge, im Schnitt ${Math.round(summe / zuege)} ms je Zug, alle drei zeigen denselben Stand`); console.log('Fehler:', fehler); A.equal(fehler.length, 0);
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
