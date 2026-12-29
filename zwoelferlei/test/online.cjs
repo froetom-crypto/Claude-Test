@@ -26,11 +26,14 @@ fs.mkdirSync(out, { recursive: true });
       if (n < 0) continue; tat = true; zuege++; const t = Date.now();
       await p.waitForFunction(v => S.zuletzt && S.zuletzt.n > v, n, { timeout: 15000 }); summe += Date.now() - t;
       if (zuege === 14 && !weg) { weg = true; await mia.goto('about:blank'); await host.waitForFunction(() => !S.spieler.find(q => q.name === 'Mia').da, null, { timeout: 25000 }); await mia.goto(U + '#' + code); await host.waitForFunction(() => S.spieler.find(q => q.name === 'Mia').da, null, { timeout: 25000 }); await mia.waitForSelector('.meins');
-        await host.reload(); await host.click('[data-a=fort]'); await host.waitForFunction(() => S && S.spieler.every(q => q.da), null, { timeout: 30000 }); console.log('Mia und Gastgeber waren weg und sind zurück'); await pause(500); }
+        await host.reload(); await host.click('[data-a=fort]'); await host.waitForFunction(() => S && S.spieler.every(q => q.da), null, { timeout: 30000 }); console.log('Mia und Gastgeber waren weg und sind zurück'); await pause(500);
+        // Ab jetzt gehen einzelne Spielstände unterwegs verloren. Das Spiel darf trotzdem nie hängen bleiben.
+        await host.evaluate(() => { const alt = raum.sende; let n = 0; window.verloren = 0; raum.sende = function (m, ...r) { if (m.t === 'stand' && [9, 10, 31, 52, 53].includes(++n)) { verloren++; return; } return alt.call(this, m, ...r); }; }); }
     }
     if (!tat) await pause(40);
   }
-  await pause(3000); const bild = p => p.evaluate(() => JSON.stringify([S.spieler, S.runde, S.phase])); const a = await bild(host);
+  console.log('Verlorene Spielstände, nachgeliefert:', await host.evaluate(() => verloren)); A.equal(await host.evaluate(() => verloren), 5);
+  await pause(5000); const bild = p => p.evaluate(() => JSON.stringify([S.spieler, S.runde, S.phase])); const a = await bild(host);
   A.equal(await bild(mia), a); A.equal(await bild(jonas), a); await jonas.screenshot({ path: out + '/o4-punkte.png' });
   // Neues Spiel, dann schläft das Handy des Gastgebers ein: Ein Mitspieler führt weiter, der Gastgeber kommt als Mitspieler zurück
   await host.evaluate(() => { blatt.close(); S.phase === 'spielende' ? tisch.start() : tisch.weiter(); });

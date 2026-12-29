@@ -51,12 +51,13 @@ const ton = (() => {
 const brumm = m => { if (ton.an && navigator.vibrate) navigator.vibrate(m); };
 
 // ---------- Verbindung ----------
+let standNr = 0;
 function empfang(m) {
   if (m.t === 'smile') return smile(m.wer, m.e);
   if (m.t === 'kopie') { kopie = m.s; return; }
   if (m.t === 'jetzt') return uebernimm();
   if (m.t === 'wer') sende({ t: 'hallo', id: meinId, name });
-  else if (m.t === 'stand') { voll = null; seite = 'spiel'; neuerStand(m.s); }
+  else if (m.t === 'stand') { voll = null; seite = 'spiel'; standNr = m.nr; neuerStand(m.s); }
   else if (m.t === 'voll') { voll = m; seite = 'voll'; S = null; will = false; ws && ws.close(); zeig(); }
   else if (m.t === 'raus') { will = false; ws && ws.close(); hinweis = 'Du bist nicht mehr in der Runde.'; seite = 'start'; S = null; blatt.close(); zeig(); }
 }
@@ -85,7 +86,7 @@ if (GAST || WEB) {
   setInterval(() => {
     if (!will || !ws) return;
     if (WEB && kopie && S && S.phase !== 'warten') return wache();
-    if (Date.now() - gehoert > 11000) { const w = ws; w.onclose(); w.onclose = null; w.close(); gehoert = Date.now(); } else sende({ t: 'p' });
+    if (Date.now() - gehoert > 11000) { const w = ws; w.onclose(); w.onclose = null; w.close(); gehoert = Date.now(); } else sende({ t: 'p', nr: standNr });
   }, 4000);
   addEventListener('visibilitychange', () => { if (!document.hidden && will && (WEB ? Date.now() - gehoert > 6000 : ws.readyState > 1)) verbinde(); });
 }
@@ -93,8 +94,8 @@ if (GAST || WEB) {
 // Der Gastgeber gibt einem Mitspieler laufend eine Sicherung des Tischs. Meldet er sich nicht mehr,
 // führt dessen Handy das Spiel weiter. Gezählt wird nur, solange dieses Handy wach und selbst verbunden ist.
 function wache() {
-  if (++still === 1) { sende({ t: 'p' }); return; }
-  ws.echo(); sende({ t: 'p' });
+  if (++still === 1) { sende({ t: 'p', nr: standNr }); return; }
+  ws.echo(); sende({ t: 'p', nr: standNr });
   if (still === 3) { gestoert = true; funk.textContent = 'Der Gastgeber ist gerade weg. Einen Moment …'; funk.hidden = false; }
   if (still >= 5 && Date.now() - echo < 6000) uebernimm();
 }

@@ -4,20 +4,22 @@ class Tisch {
   // sende(verbindung, nachricht) stellt zu; geaendert() meldet jede Änderung am Spiel
   constructor(sende, geaendert, alt) {
     this.sende = sende; this.geaendert = geaendert; this.wer = new Map(); this.uhr = 0; this.pause = 850;
+    this.nr = Date.now(); // Nummer des Spielstands: Wem beim Lebenszeichen eine andere bekannt ist, dem ging etwas verloren
     this.s = alt || Regeln.neu();
     this.s.spieler.forEach(p => { p.da = !!p.bot; });
   }
   empfange(v, m) {
     if (!m || typeof m !== 'object') return;
-    if (m.t === 'p') return this.sende(v, { t: this.platz(v) < 0 ? 'wer' : 'p' });
+    if (m.t === 'p') { const j = this.platz(v); return j < 0 ? this.sende(v, { t: 'wer' }) : m.nr === this.nr ? this.sende(v, { t: 'p' }) : this.stand(v, j); }
     if (m.t === 'hallo') return this.hallo(v, m);
     const i = this.platz(v);
     if (i < 0) return this.sende(v, { t: 'wer' }); // Gastgeber war kurz weg: neu vorstellen
     if (m.t === 'smile') { if (Number.isInteger(m.e) && m.e >= 0 && m.e < 8) for (const w of this.wer.keys()) this.sende(w, { t: 'smile', wer: i, e: m.e }); return; }
     if (m.t === 'zug' && Regeln.zug(this.s, i, m.a)) this.alle();
-    else this.sende(v, { t: 'stand', s: Regeln.sicht(this.s, i) });
+    else this.stand(v, i);
     if (m.t === 'tschuess') { if (this.s.phase === 'warten') this.entferne(i); else this.getrennt(v); }
   }
+  stand(v, i) { this.sende(v, { t: 'stand', nr: this.nr, s: Regeln.sicht(this.s, i) }); }
   platz(v) { return this.s.spieler.findIndex(p => !p.bot && p.id === this.wer.get(v)); }
   hallo(v, m) {
     const sp = this.s.spieler, id = String(m.id || '').slice(0, 40);
@@ -70,7 +72,8 @@ class Tisch {
     return s.phase === 'aufdecken' ? s.spieler[i].karten.filter(c => c.auf).length < 2 : s.dran === i && ['ziehen', 'legen', 'umdrehen'].includes(s.phase);
   }
   alle() {
-    for (const v of this.wer.keys()) { const i = this.platz(v); if (i >= 0) this.sende(v, { t: 'stand', s: Regeln.sicht(this.s, i) }); }
+    this.nr++;
+    for (const v of this.wer.keys()) { const i = this.platz(v); if (i >= 0) this.stand(v, i); }
     this.geaendert(this.s);
     clearTimeout(this.uhr);
     const b = this.s.spieler.findIndex((p, i) => p.bot && this.muss(i));
